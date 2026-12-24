@@ -1,0 +1,42 @@
+name: Web flasher
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, release/**, assets/logo.webp, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, so the version names the commit that last changed release/
+
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp web/*.html web/*.json _site/
+          cp release/ChiplessLRS-full.bin release/ChiplessLRS-app.bin _site/
+          cp assets/logo.webp _site/
+          version="$(date -u -d "$(git log -1 --format=%cI -- release)" +%Y-%m-%d)-$(git log -1 --format=%h -- release)"
+          sed -i "s/__VERSION__/${version}/" _site/manifest-*.json
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deployment
+        uses: actions/deploy-pages@v4

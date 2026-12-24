@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChiplessLRS Flasher</title>
+<meta name="description" content="Flash ChiplessLRS to a Seeed Studio XIAO ESP32-S3 from your browser and set your ExpressLRS binding phrase.">
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --text: #e8eaf0; --muted: #9aa1b0;
+    --accent: #ff8a1f; --accent-ink: #1a0f00; --ok: #3ccf8e; --err: #ff6161;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { text-align: center; margin-bottom: 28px; }
+  header img { width: min(420px, 90%); height: auto; }
+  header p { color: var(--muted); margin: 6px 0 0; }
+  h2 { font-size: 1.15rem; margin: 0 0 10px; display: flex; gap: 10px; align-items: center; }
+  .num {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent);
+    color: var(--accent-ink); font-weight: 700; font-size: .95rem;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin: 16px 0; }
+  section p { margin: 8px 0; }
+  .muted { color: var(--muted); font-size: .93rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+  .choice { flex: 1 1 260px; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .choice h3 { margin: 0 0 4px; font-size: 1rem; }
+  .choice p { margin: 0 0 12px; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 18px; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink);
+  }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label { display: block; font-weight: 600; margin: 4px 0 6px; }
+  input[type=text], input[type=password] {
+    width: 100%; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 400; color: var(--muted); font-size: .93rem; }
+  #status { margin-top: 14px; min-height: 1.5em; font-weight: 600; }
+  #status.ok { color: var(--ok); }
+  #status.err { color: var(--err); }
+  .warn { border-color: var(--err); }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  td:first-child { color: var(--muted); width: 45%; }
+  code { background: var(--bg); padding: 1px 6px; border-radius: 4px; font-size: .9em; }
+  a { color: var(--accent); }
+  footer { text-align: center; color: var(--muted); font-size: .88rem; margin-top: 28px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="logo.webp" alt="ChiplessLRS">
+    <p>An ExpressLRS receiver with no radio chip, on a Seeed Studio XIAO ESP32-S3.</p>
+  </header>
+
+  <section id="unsupported" class="warn" hidden>
+    <h2>Use Chrome, Edge or Opera on a computer</h2>
+    <p>This browser can't talk to USB serial devices. Open this page in desktop Chrome, Edge or Opera to flash and bind your receiver.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">1</span> Plug in the XIAO</h2>
+    <p>Connect the XIAO ESP32-S3 to this computer with a USB-C <strong>data</strong> cable (charge-only cables won't show up). No drivers are needed.</p>
+    <p class="muted">If the board doesn't appear in the port list, hold the <strong>B</strong> (BOOT) button while plugging it in, then try again.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span> Flash the firmware</h2>
+    <p>Pick one, then choose the port named <em>USB JTAG/serial debug unit</em>. It takes about 30 seconds.</p>
+    <div class="row">
+      <div class="choice">
+        <h3>New install</h3>
+        <p class="muted">Writes the complete image. Use this for a new board. Clears any stored binding.</p>
+        <esp-web-install-button manifest="manifest-install.json">
+          <button slot="activate">Install ChiplessLRS</button>
+          <span slot="unsupported"></span>
+          <span slot="not-allowed">This page must be opened over HTTPS.</span>
+        </esp-web-install-button>
+      </div>
+      <div class="choice">
+        <h3>Update</h3>
+        <p class="muted">Writes only the app. Keeps your binding phrase. Use it on a board already running ChiplessLRS.</p>
+        <esp-web-install-button manifest="manifest-update.json">
+          <button slot="activate" class="secondary">Update firmware</button>
+          <span slot="unsupported"></span>
+          <span slot="not-allowed">This page must be opened over HTTPS.</span>
+        </esp-web-install-button>
+      </div>
+    </div>
+    <p class="muted">When the flasher says it's done, close its window before going on to step 3.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span> Set your binding phrase</h2>
+    <p>Use the same binding phrase as your ExpressLRS transmitter. The receiver stores only the UID made from it, not the phrase.</p>
+    <label for="phrase">Binding phrase</label>
+    <input id="phrase" type="password" autocomplete="off" spellcheck="false" maxlength="116">
+    <label class="check"><input id="show" type="checkbox"> Show phrase</label>
+    <div class="row">
+      <button id="save">Save to receiver</button>
+      <button id="query" class="secondary">Check binding</button>
+      <button id="clear" class="secondary">Clear binding</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <p class="muted">Then switch on your transmitter: the orange LED lights up within about 20 seconds once packets arrive.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span> Transmitter settings</h2>
+    <table>
+      <tr><td>Firmware</td><td>ExpressLRS 3.x, 2.4 GHz</td></tr>
+      <tr><td>Packet rate</td><td>250 Hz</td></tr>
+      <tr><td>Telemetry ratio</td><td>1:2</td></tr>
+      <tr><td>Switch mode</td><td>Wide</td></tr>
+      <tr><td>Outputs</td><td>Channels 1 to 6 on pins D0 to D5 (50 Hz servo PWM)</td></tr>
+    </table>
+  </section>
+
+  <footer>
+    <a href="https://github.com/sketchaholic/ChiplessLRS">ChiplessLRS on GitHub</a> · GPL-3.0 ·
+    Flashing by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const MAX_LINE = 127;            // firmware command buffer is 128 bytes incl. terminator
+  const ESPRESSIF_VID = 0x303a;
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $("status");
+  const buttons = [$("save"), $("query"), $("clear")];
+
+  if (!("serial" in navigator)) {
+    $("unsupported").hidden = false;
+    buttons.forEach((b) => (b.disabled = true));
+    return;
+  }
+
+  $("show").addEventListener("change", (e) => {
+    $("phrase").type = e.target.checked ? "text" : "password";
+  });
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = kind || "";
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Open the port, send one command, wait for a reply line that `accept` recognises.
+  async function sendCommand(command, accept) {
+    let port;
+    try {
+      port = await navigator.serial.requestPort({ filters: [{ usbVendorId: ESPRESSIF_VID }] });
+    } catch (e) {
+      throw new Error("No port selected.");
+    }
+    try {
+      await port.open({ baudRate: 115200 });
+    } catch (e) {
+      throw new Error("Couldn't open the port. Close the flasher window or any serial monitor using it, then try again.");
+    }
+    const reader = port.readable.getReader();
+    const writer = port.writable.getWriter();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let reply = null;
+    let closed = false;
+
+    const readLoop = (async () => {
+      try {
+        while (!closed) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let nl;
+          while ((nl = buffer.indexOf("\n")) >= 0) {
+            const line = buffer.slice(0, nl).replace(/\r$/, "").trim();
+            buffer = buffer.slice(nl + 1);
+            if (reply === null && accept(line)) reply = line;
+          }
+          if (buffer.length > 4096) buffer = "";
+        }
+      } catch (e) { /* port closed */ }
+    })();
+
+    const bytes = new TextEncoder().encode(command + "\n");
+    try {
+      // The board may still be booting right after flashing: try a few times.
+      for (let attempt = 0; attempt < 4 && reply === null; attempt++) {
+        await writer.write(bytes);
+        for (let t = 0; t < 15 && reply === null; t++) await sleep(100);
+      }
+    } finally {
+      closed = true;
+      try { await reader.cancel(); } catch (e) {}
+      await readLoop;
+      reader.releaseLock();
+      writer.releaseLock();
+      try { await port.close(); } catch (e) {}
+    }
+    if (reply === null) {
+      throw new Error("The board didn't answer. Check it's running ChiplessLRS (step 2), then unplug it, plug it back in and try again.");
+    }
+    return reply;
+  }
+
+  const isResult = (l) => l === "OK" || l.startsWith("ERR");
+
+  async function run(button, fn) {
+    buttons.forEach((b) => (b.disabled = true));
+    try { await fn(); }
+    catch (e) { setStatus(e.message, "err"); }
+    finally { buttons.forEach((b) => (b.disabled = false)); }
+  }
+
+  $("save").addEventListener("click", () => run($("save"), async () => {
+    const phrase = $("phrase").value;
+    if (!phrase.trim()) { setStatus("Enter your binding phrase first.", "err"); return; }
+    if (/[\r\n]/.test(phrase)) { setStatus("The phrase can't contain line breaks.", "err"); return; }
+    const command = "ELRSPHRASE " + phrase;
+    if (new TextEncoder().encode(command).length > MAX_LINE) {
+      setStatus("That phrase is too long for the receiver.", "err"); return;
+    }
+    setStatus("Choose the XIAO's port…");
+    const reply = await sendCommand(command, isResult);
+    if (reply === "OK") setStatus("Binding saved. Switch on your transmitter.", "ok");
+    else setStatus("The receiver couldn't save it (" + reply + "). Try again.", "err");
+  }));
+
+  $("query").addEventListener("click", () => run($("query"), async () => {
+    setStatus("Choose the XIAO's port…");
+    const reply = await sendCommand("ELRSUID?", (l) => l.startsWith("ELRSUID ") || l.startsWith("ERR"));
+    if (reply === "ELRSUID SET") setStatus("A binding is stored on this receiver.", "ok");
+    else if (reply === "ELRSUID NONE") setStatus("No binding stored yet. Enter your phrase and save it.", "err");
+    else setStatus("Unexpected answer: " + reply, "err");
+  }));
+
+  $("clear").addEventListener("click", () => run($("clear"), async () => {
+    if (!confirm("Forget the binding stored on this receiver?")) return;
+    setStatus("Choose the XIAO's port…");
+    const reply = await sendCommand("ELRSUID CLEAR", isResult);
+    if (reply === "OK") setStatus("Binding cleared.", "ok");
+    else setStatus("The receiver couldn't clear it (" + reply + ").", "err");
+  }));
+})();
+</script>
+</body>
+</html>

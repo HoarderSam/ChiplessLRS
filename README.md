@@ -57,6 +57,14 @@ Power the servos from their own 5 V supply and connect its ground to the XIAO's 
 
 ## Flash your own ESP32-S3
 
+### In your browser
+
+Open the **[ChiplessLRS web flasher](https://sketchaholic.github.io/ChiplessLRS/)** in desktop Chrome, Edge or Opera,
+plug in the XIAO and click **Install ChiplessLRS**. The same page stores your binding phrase,
+so no serial terminal is needed. Use **Update firmware** later to keep your binding.
+
+### With esptool
+
 1. Install esptool: `pip install esptool`
 2. Plug in the XIAO over USB-C and flash the full image (replace COM4 with your port):
 
@@ -108,6 +116,7 @@ cf287cb85936b996e94e2df30f5042a0e76fd1404f9d8ab05ee547104ca0d7d7  ChiplessLRS-ap
 | --- | --- |
 | [esp-sdr-main/](esp-sdr-main/) | Firmware source; the receiver is in `main/targets/esp32s3/` |
 | [release/](release/) | Firmware images |
+| [web/](web/) | Browser flasher, published to GitHub Pages; preview it with `python web/serve.py` |
 | [esp32c3-reader/](esp32c3-reader/) | Live radio reader with raw packets and a simulated drone, for a computer with an ESP32-C3. Tested with a LiteRadio 3 |
 
 ## Credits

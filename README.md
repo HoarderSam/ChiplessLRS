@@ -59,7 +59,7 @@ Power the servos from their own 5 V supply and connect its ground to the XIAO's 
 
 ### In your browser
 
-Open the **[ChiplessLRS web flasher](https://sketchaholic.github.io/ChiplessLRS/)** in desktop Chrome, Edge or Opera,
+Open the **[ChiplessLRS web flasher](https://hoardersam.github.io/ChiplessLRS/)** in desktop Chrome, Edge or Opera,
 plug in the XIAO and click **Install ChiplessLRS**. The same page stores your binding phrase,
 so no serial terminal is needed. Use **Update firmware** later to keep your binding.
 

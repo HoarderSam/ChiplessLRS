@@ -42,6 +42,12 @@ endif()
 if(IDF_TARGET STREQUAL "esp32s3" OR IDF_TARGET STREQUAL "esp32c3")
     list(APPEND sources "common/rx_gain_verify.c")
 endif()
+if(IDF_TARGET STREQUAL "esp32c3")
+    # The ExpressLRS link rules and binding are shared with the ESP32-S3.
+    list(APPEND target_includes "targets/esp32s3")
+    list(APPEND sources "${target_dir}/lora_c3.c" "${target_dir}/crsf.c" "targets/esp32s3/elrs_link.c")
+    list(APPEND dependencies esp_hal_wdt)
+endif()
 if(IDF_TARGET STREQUAL "esp32s3")
     list(APPEND sources "common/ring_capture.c" "${target_dir}/lora_rx.c" "${target_dir}/elrs_link.c" "${target_dir}/s3_fft_rnd.S" "${target_dir}/s3_unpack.S" "${target_dir}/s3_core1.S" "${target_dir}/s3_firdot.S")
     # SPEC-mode FFT; bundled copy in components/esp-dsp, the component manager stays disabled.
@@ -69,6 +75,10 @@ idf_component_register(SRCS "${receiver}" ${sources}
     LDFRAGMENTS ${fragments}
     PRIV_INCLUDE_DIRS "common" ${target_includes} "diagnostics"
     REQUIRES ${dependencies})
+
+if(IDF_TARGET STREQUAL "esp32c3")
+    set_source_files_properties("${target_dir}/lora_c3.c" PROPERTIES COMPILE_OPTIONS "-O3;-funroll-loops")
+endif()
 
 # Regenerate at build time (not only CMake configure time). The embedded record
 # is also the artifact exporter's source of revision and UTC build time.

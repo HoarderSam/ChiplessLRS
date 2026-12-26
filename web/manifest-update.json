@@ -7,6 +7,10 @@
     {
       "chipFamily": "ESP32-S3",
       "parts": [{ "path": "ChiplessLRS-app.bin", "offset": 65536 }]
+    },
+    {
+      "chipFamily": "ESP32-C3",
+      "parts": [{ "path": "ChiplessLRS-C3-app.bin", "offset": 65536 }]
     }
   ]
 }

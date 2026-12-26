@@ -17,3 +17,9 @@ int elrs_check(const uint8_t data[8], const uint8_t uid[4], unsigned hop);
  * rest of us[] keeps its values. The telemetry ratio is 1:denominator, 1 if off. */
 void elrs_channels(const uint8_t data[8], uint8_t nonce, unsigned denominator, bool hybrid,
                    uint16_t us[ELRS_CHANNELS]);
+/* The same in CRSF units, 172 to 1811. They are never 0. */
+void elrs_channels_crsf(const uint8_t data[8], uint8_t nonce, unsigned denominator, bool hybrid,
+                        uint16_t crsf[ELRS_CHANNELS]);
+/* Makes the telemetry packet with link statistics: link quality in percent, signal strength as a
+ * positive number of dB below 1 mW, signal to noise ratio. */
+void elrs_link_stats(uint8_t data[8], const uint8_t uid[4], unsigned quality, unsigned weakness_dbm, int snr_db);

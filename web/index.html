@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChiplessLRS Flasher</title>
-<meta name="description" content="Flash ChiplessLRS to a Seeed Studio XIAO ESP32-S3 from your browser and set your ExpressLRS binding phrase.">
+<meta name="description" content="Flash ChiplessLRS to a Seeed Studio XIAO ESP32-S3 or an ESP32-C3 SuperMini from your browser and set your ExpressLRS binding phrase.">
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
   :root {
@@ -63,7 +63,7 @@
 <main>
   <header>
     <img src="logo.webp" alt="ChiplessLRS">
-    <p>An ExpressLRS receiver with no radio chip, on a Seeed Studio XIAO ESP32-S3.</p>
+    <p>An ExpressLRS receiver with no radio chip, on a Seeed Studio XIAO ESP32-S3 or an ESP32-C3 SuperMini.</p>
   </header>
 
   <section id="unsupported" class="warn" hidden>
@@ -72,14 +72,15 @@
   </section>
 
   <section>
-    <h2><span class="num">1</span> Plug in the XIAO</h2>
-    <p>Connect the XIAO ESP32-S3 to this computer with a USB-C <strong>data</strong> cable (charge-only cables won't show up). No drivers are needed.</p>
+    <h2><span class="num">1</span> Plug in the board</h2>
+    <p>Connect the XIAO ESP32-S3 or ESP32-C3 SuperMini to this computer with a USB-C <strong>data</strong> cable (charge-only cables won't show up). No drivers are needed.</p>
     <p class="muted">If the board doesn't appear in the port list, hold the <strong>B</strong> (BOOT) button while plugging it in, then try again.</p>
+    <p class="muted">Unplug the drone's battery first. Many ESP32-C3 boards connect their 5V pin straight to USB.</p>
   </section>
 
   <section>
     <h2><span class="num">2</span> Flash the firmware</h2>
-    <p>Pick one, then choose the port named <em>USB JTAG/serial debug unit</em>. It takes about 30 seconds.</p>
+    <p>The flasher detects the chip and picks the right image. Choose the port named <em>USB JTAG/serial debug unit</em>. It takes about 30 seconds.</p>
     <div class="row">
       <div class="choice">
         <h3>New install</h3>
@@ -115,7 +116,7 @@
       <button id="clear" class="secondary">Clear binding</button>
     </div>
     <div id="status" role="status" aria-live="polite"></div>
-    <p class="muted">Then switch on your transmitter: the orange LED lights up within about 20 seconds once packets arrive.</p>
+    <p class="muted">Then switch on your transmitter: the board's LED lights up within about 20 seconds once packets arrive.</p>
   </section>
 
   <section>
@@ -123,9 +124,9 @@
     <table>
       <tr><td>Firmware</td><td>ExpressLRS 3.x, 2.4 GHz</td></tr>
       <tr><td>Packet rate</td><td>250 Hz</td></tr>
-      <tr><td>Telemetry ratio</td><td>1:2</td></tr>
+      <tr><td>Telemetry ratio</td><td>ESP32-S3: 1:2<br>ESP32-C3: 1:64</td></tr>
       <tr><td>Switch mode</td><td>Wide</td></tr>
-      <tr><td>Outputs</td><td>Channels 1 to 6 on pins D0 to D5 (50 Hz servo PWM)</td></tr>
+      <tr><td>Outputs</td><td>ESP32-S3: channels 1 to 6 on pins D0 to D5 (50 Hz servo PWM)<br>ESP32-C3: CRSF to a flight controller on GPIO21 (marked TX or 21)</td></tr>
     </table>
   </section>
 
@@ -235,14 +236,14 @@
     if (new TextEncoder().encode(command).length > MAX_LINE) {
       setStatus("That phrase is too long for the receiver.", "err"); return;
     }
-    setStatus("Choose the XIAO's port…");
+    setStatus("Choose the board's port…");
     const reply = await sendCommand(command, isResult);
     if (reply === "OK") setStatus("Binding saved. Switch on your transmitter.", "ok");
     else setStatus("The receiver couldn't save it (" + reply + "). Try again.", "err");
   }));
 
   $("query").addEventListener("click", () => run($("query"), async () => {
-    setStatus("Choose the XIAO's port…");
+    setStatus("Choose the board's port…");
     const reply = await sendCommand("ELRSUID?", (l) => l.startsWith("ELRSUID ") || l.startsWith("ERR"));
     if (reply === "ELRSUID SET") setStatus("A binding is stored on this receiver.", "ok");
     else if (reply === "ELRSUID NONE") setStatus("No binding stored yet. Enter your phrase and save it.", "err");
@@ -251,7 +252,7 @@
 
   $("clear").addEventListener("click", () => run($("clear"), async () => {
     if (!confirm("Forget the binding stored on this receiver?")) return;
-    setStatus("Choose the XIAO's port…");
+    setStatus("Choose the board's port…");
     const reply = await sendCommand("ELRSUID CLEAR", isResult);
     if (reply === "OK") setStatus("Binding cleared.", "ok");
     else setStatus("The receiver couldn't clear it (" + reply + ").", "err");

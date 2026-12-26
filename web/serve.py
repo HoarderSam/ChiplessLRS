@@ -17,8 +17,8 @@ site = pathlib.Path(tempfile.mkdtemp(prefix="chiplesslrs-site-"))
 for f in (root / "web").iterdir():
     if f.is_file() and f.name != "serve.py":
         shutil.copy(f, site)
-for f in ("release/ChiplessLRS-full.bin", "release/ChiplessLRS-app.bin", "assets/logo.webp"):
-    shutil.copy(root / f, site)
+for f in (*(root / "release").glob("*.bin"), root / "assets/logo.webp"):
+    shutil.copy(f, site)
 
 try:
     version = "local-" + subprocess.run(

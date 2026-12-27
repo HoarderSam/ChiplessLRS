@@ -68,3 +68,20 @@ static bool servo_begin(void) {
     }
     return true;
 }
+
+/* ---- The output interface described in elrs_follow.h ------------------- */
+
+#define OUTPUT_ERROR "ERR servo\n"
+
+static bool output_begin(void) {
+    return servo_begin();
+}
+static void output_packet(uint16_t channel[ELRS_CHANNELS], const uint8_t data[8], uint8_t nonce, unsigned denominator,
+                          bool hybrid) {
+    elrs_channels(data, nonce, denominator, hybrid, channel);
+    servo_packet(channel);
+}
+static void output_poll(void) {} /* a timer applies the failsafe */
+static void output_end(void) {
+    servo_end();
+}

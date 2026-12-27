@@ -31,6 +31,8 @@
 #endif
 #if !CONFIG_IDF_TARGET_ESP32S3
 #define RING_SPEC_NFFT_MAX 256u
+#elif CONFIG_ESP_SDR_USB_OTG
+#define RING_SPEC_NFFT_MAX 256u /* no SPEC, and USB needs the memory; enough for LoRa up to SF6 */
 #else
 #define RING_SPEC_NFFT_MAX 2048u /* SPEC FFT sizes: 256, 512, 1024, 2048 */
 

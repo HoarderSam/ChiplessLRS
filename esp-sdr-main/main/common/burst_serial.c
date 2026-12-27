@@ -11,10 +11,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "soc/soc_caps.h"
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#include "sdkconfig.h"
+#if CONFIG_ESP_SDR_USB_OTG
+#include "usb_joystick.h"
+#elif SOC_USB_SERIAL_JTAG_SUPPORTED
 #include "hal/usb_serial_jtag_ll.h"
 #endif
-#include "sdkconfig.h"
 #if CONFIG_IDF_TARGET_ESP32S2
 #include "esp_private/usb_console.h"
 #endif
@@ -113,7 +115,9 @@ static int read_port(burst_serial_port_t port, void *buffer, size_t size) {
         return 0;
 #endif
     }
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#if CONFIG_ESP_SDR_USB_OTG
+    return (int)usb_joystick_read(buffer, size);
+#elif SOC_USB_SERIAL_JTAG_SUPPORTED
     return usb_serial_jtag_ll_read_rxfifo(buffer, size > 64 ? 64 : size);
 #elif CONFIG_IDF_TARGET_ESP32S2
     return esp_usb_console_read_buf(buffer, size);
@@ -189,7 +193,9 @@ size_t burst_serial_try_send(const void *data, size_t size) {
         if (active_port == BURST_SERIAL_UART) {
             sent = uart_tx_chars(UART_NUM_0, (const char *)p + done, size - done > 128 ? 128 : size - done);
         } else {
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#if CONFIG_ESP_SDR_USB_OTG
+            sent = (int)usb_joystick_write(p + done, size - done);
+#elif SOC_USB_SERIAL_JTAG_SUPPORTED
             if (!usb_serial_jtag_ll_txfifo_writable()) break;
             sent = usb_serial_jtag_ll_write_txfifo(p + done, size - done > 64 ? 64 : size - done);
             usb_serial_jtag_ll_txfifo_flush();
@@ -215,7 +221,10 @@ bool IRAM_ATTR burst_serial_send(const void *data, size_t size) {
             if (sent < 0) return false;
             if (!sent) vTaskDelay(1);
         } else {
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#if CONFIG_ESP_SDR_USB_OTG
+            usb_joystick_poll();
+            sent = (int)usb_joystick_write(p, size);
+#elif SOC_USB_SERIAL_JTAG_SUPPORTED
             if (!usb_serial_jtag_ll_txfifo_writable()) continue;
             sent = usb_serial_jtag_ll_write_txfifo(p, size > 64 ? 64 : size);
             usb_serial_jtag_ll_txfifo_flush();
@@ -231,7 +240,7 @@ bool IRAM_ATTR burst_serial_send(const void *data, size_t size) {
         p += sent;
         size -= sent;
     }
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#if SOC_USB_SERIAL_JTAG_SUPPORTED && !CONFIG_ESP_SDR_USB_OTG
     if (active_port == BURST_SERIAL_USB && original && original % 64 == 0) {
         while (!usb_serial_jtag_ll_txfifo_writable())
             if (esp_timer_get_time() >= deadline) return false;
@@ -248,7 +257,10 @@ static void serve_reply(const char *text) {
 }
 
 bool burst_serial_waiting(void) {
-#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#if CONFIG_ESP_SDR_USB_OTG
+    usb_joystick_poll();
+    return usb_joystick_waiting();
+#elif SOC_USB_SERIAL_JTAG_SUPPORTED
     return usb_serial_jtag_ll_rxfifo_data_available();
 #else
     return false;
@@ -268,13 +280,23 @@ void burst_serial_serve(void (*handle)(char *line)) {
     int64_t lease_deadline = 0, idle_at = esp_timer_get_time() + 500000;
     for (;;) {
         if (esp_timer_get_time() >= lease_deadline) owner = -1;
+#if CONFIG_ESP_SDR_USB_OTG
+        usb_joystick_poll();
+#endif
         int status = burst_serial_poll_line(line, sizeof(line));
         if (!status) {
             vTaskDelay(1);
             int64_t now = esp_timer_get_time();
+#if CONFIG_ESP_SDR_USB_OTG
+            if (!usb_joystick_settled()) continue; /* the host needs prompt answers */
+#endif
             if (burst_serial_idle && now >= idle_at && input_quiet(now)) {
                 burst_serial_idle();
                 idle_at = esp_timer_get_time() + IDLE_US;
+#if CONFIG_ESP_SDR_USB_OTG
+                /* It gave way to a host that starts over: go on as soon as that is done. */
+                if (!usb_joystick_mounted()) idle_at = 0;
+#endif
             }
             continue;
         }

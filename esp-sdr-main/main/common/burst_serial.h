@@ -25,7 +25,8 @@ bool burst_serial_stop_requested(void);
 bool burst_serial_waiting(void);
 
 /* Optional background job. burst_serial_serve calls it half a second after boot and whenever
- * USB has had no input and no port a command for ten seconds. It must return soon after burst_serial_waiting(). */
+ * USB has had no input and no port a command for ten seconds. It must return soon after burst_serial_waiting().
+ * With USB OTG it also waits until a host has set up the device, and must return when that ends. */
 extern void (*burst_serial_idle)(void);
 
 /* Read commands forever and pass each line to `handle`. One port at a time

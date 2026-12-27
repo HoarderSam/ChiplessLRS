@@ -1,0 +1,5 @@
+# USB joystick firmware for the ESP32-S3. Use it after sdkconfig.defaults.iqb.
+CONFIG_ELRS_OUTPUT_JOYSTICK=y
+# USB Serial/JTAG has no pins in this firmware.
+CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

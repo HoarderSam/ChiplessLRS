@@ -3,7 +3,12 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include "sdkconfig.h"
+#if CONFIG_ESP_SDR_USB_OTG
+#include "usb_joystick.h"
+#else
 #include "driver/usb_serial_jtag.h"
+#endif
 #include "esp_cpu.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
@@ -287,6 +292,13 @@ static void elrs_send(const int8_t *iq, unsigned pairs, unsigned sf, int center_
 }
 #endif
 #if CONFIG_SPIRAM
+/* Memory for decoding at this spreading factor, 0 if that is not possible. */
+static size_t elrs_scratch(unsigned sf) {
+#if CONFIG_ESP_SDR_USB_OTG
+    if (sf > 6) return 0; /* the search needs an FFT of 4 << sf points, see RING_SPEC_NFFT_MAX */
+#endif
+    return lora_rx_scratch(sf);
+}
 #include "elrs_follow.h"
 #endif
 static bool ring_command(const char *line) {
@@ -343,6 +355,17 @@ static bool ring_command(const char *line) {
     char start_reply[96] = {0};
     const char *tag;
     bool usb = burst_serial_port() == BURST_SERIAL_USB;
+#if CONFIG_ESP_SDR_USB_OTG
+    /* USB stands still during a capture: nothing can stream, and no input can end a run. */
+    if (!strncmp(line, "SPEC ", 5) || !strncmp(line, "IQS ", 4) || !strcmp(line, "SPECINFO?")) {
+        reply("ERR transport\n");
+        return true;
+    }
+    if (sscanf(line, "RING %u", &ms) == 1 && (!ms || ms > 1000)) {
+        reply("ERR args\n");
+        return true;
+    }
+#endif
     if (!strcmp(line, "SPECINFO?")) {
         /* Worker profiles include 512 bins; retain the staged fallback when
          * the worker is unavailable or explicitly disabled. */
@@ -453,7 +476,7 @@ static bool ring_command(const char *line) {
         /* ELRS ms sf [shift]: an IQB capture decoded on the chip. */
         unsigned fields[3];
         int nf = burst_parse_uints(line + 5, fields, 3);
-        if (nf < 2 || fields[0] < 30 || fields[0] > 50 || !lora_rx_scratch(fields[1]) ||
+        if (nf < 2 || fields[0] < 30 || fields[0] > 50 || !elrs_scratch(fields[1]) ||
             (nf == 3 && (fields[2] < 1 || fields[2] > 12))) {
             reply("ERR args\n");
             return true;
@@ -580,6 +603,12 @@ static void handle_command(char *line) {
 #if CONFIG_SPIRAM
     if (elrs_uid_command(line)) return;
     if (elrs_follow_command(line)) return;
+#if CONFIG_ESP_SDR_USB_OTG
+    if (usb_joystick_command(line, reply)) return;
+#endif
+#ifdef JOYSTICK_PROBE
+    if (follow_probe_command(line)) return;
+#endif
 #endif
     if (ring_command(line)) return;
     if (burst_common_command(line)) return;
@@ -594,7 +623,11 @@ static void handle_command(char *line) {
 #if CONFIG_SPIRAM
               "IQB ELRS ELRSHOP ELRSUID "
 #endif
+#if CONFIG_ESP_SDR_USB_OTG
+              "TUNEEXT RX40 RX16 LPFANA GAIN HWAGC IQ8 JOYSTICK\n");
+#else
               "TUNEEXT RX40 RX16 LPFANA GAIN HWAGC IQ8 RING SPEC SPECN SPECCAPS SPECSTAT DCT\n");
+#endif
     } else if (sscanf(line, "BANDWIDTH %u %c", &n, &extra) == 1 &&
                (!n || (n >= RX_BANDWIDTH_MIN && n <= RX_BANDWIDTH_MAX))) {
         rx_filter = rx_bandwidth_dcap(n);
@@ -632,6 +665,9 @@ static void handle_command(char *line) {
 }
 
 void app_main(void) {
+#if CONFIG_ESP_SDR_USB_OTG
+    usb_joystick_guard();
+#endif
     esp_log_level_set("*", ESP_LOG_NONE);
     esp_err_t e = nvs_flash_init();
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -639,8 +675,10 @@ void app_main(void) {
         e = nvs_flash_init();
     }
     ESP_ERROR_CHECK(e);
+#if !CONFIG_ESP_SDR_USB_OTG
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 8192, .rx_buffer_size = 8192};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
+#endif
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -652,9 +690,14 @@ void app_main(void) {
     ESP_ERROR_CHECK(esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE));
     prepare_rx();
     esp_log_level_set("*", ESP_LOG_NONE);
+#if CONFIG_ESP_SDR_USB_OTG
+    /* After the PHY calibration, so that nothing long delays the host's setup. */
+    if (!usb_joystick_start()) usb_joystick_bootloader();
+#else
     /* USB may be unplugged when the host uses the UART bridge. */
     (void)usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
     ESP_ERROR_CHECK(usb_serial_jtag_driver_uninstall());
+#endif
     burst_serial_init();
     ring_capture_init();
 #if CONFIG_SPIRAM

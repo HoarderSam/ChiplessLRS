@@ -1,3 +1,31 @@
+menu "ExpressLRS receiver"
+
+    choice ELRS_OUTPUT
+        prompt "Output of the received channels"
+        depends on IDF_TARGET_ESP32S3 && SPIRAM
+        default ELRS_OUTPUT_PWM
+        help
+            What ELRSHOP does with the channels. Each output is a file in main/targets/esp32s3
+            that elrs_follow.h includes.
+
+        config ELRS_OUTPUT_PWM
+            bool "Servo pulses on GPIO1 to GPIO6"
+        config ELRS_OUTPUT_JOYSTICK
+            bool "USB joystick"
+            select ESP_SDR_USB_OTG
+            help
+                The board is a USB joystick and a serial port for commands. Use
+                sdkconfig.defaults.joystick, which also moves the console off USB.
+    endchoice
+
+    config ESP_SDR_USB_OTG
+        bool
+        help
+            USB through USB OTG and TinyUSB instead of USB Serial/JTAG. The commands that stream
+            during a capture are not available then, and the LoRa decoder stops at SF6.
+
+endmenu
+
 menu "ESP-SDR transport"
 
     config ESP_SDR_UART_ENABLED

@@ -15,14 +15,27 @@
  * whenever the serial ports have been quiet for ten seconds (elrs_autostart). Then HOPLOCK and
  * H lines are sent unasked, any input goes to the command parser, and there is no HOPEND.
  *
- * The LED is on while packets arrive, and the channels drive the servo outputs (elrs_servo.h). A
- * watchdog resets the board, which ends the pulses, if the receiver hangs for two seconds.
+ * The LED is on while packets arrive. A watchdog resets the board, which ends the pulses, if the
+ * receiver hangs for two seconds.
+ *
+ * The channels go to one output, chosen in the configuration: servo pulses (elrs_servo.h) or a
+ * USB joystick (elrs_joystick.h). An output has these functions:
+ *   output_begin()   at the start of a run, false for the reply OUTPUT_ERROR
+ *   output_packet()  after each RC packet. channel[] is kept for the output from packet to
+ *                    packet, because one packet does not hold all channels, and starts at 0.
+ *   output_poll()    often between captures, but not during one
+ *   output_end()     at the end of a run. The output applies its own failsafe, also when the
+ *                    packets stop.
  *
  * slots counts expected packets while locked, and the four times are the longest seen. Any
  * input byte ends the run. */
 #include "elrs_link.h"
 #include "elrs_uid.h"
+#if CONFIG_ELRS_OUTPUT_JOYSTICK
+#include "elrs_joystick.h"
+#else
 #include "elrs_servo.h"
+#endif
 #include "driver/gpio.h"
 #include "hal/wdt_hal.h"
 #include "soc/rtc.h"
@@ -35,6 +48,12 @@
 #define FOLLOW_DARK      25u /* packets missed in a row before the LED goes off */
 #define FOLLOW_HUNG_MS   2000u
 #define FOLLOW_AUTO_SF   6u  /* 250 Hz */
+/* With USB OTG a capture does not notice input, so commanded runs must look for it in between. */
+#if CONFIG_ESP_SDR_USB_OTG
+#define FOLLOW_LOOK true
+#else
+#define FOLLOW_LOOK false
+#endif
 /* User LED of the Seeed Studio XIAO ESP32S3, lit when low. */
 #define FOLLOW_LED_GPIO  21
 
@@ -47,7 +66,7 @@ typedef struct {
     char *queue;
     unsigned head, tail;
     bool automatic, led_ours, midline, hybrid;
-    uint16_t servo_us[ELRS_CHANNELS];
+    uint16_t channel_out[ELRS_CHANNELS];
     wdt_hal_context_t watchdog;
     int64_t t; /* start of the packet with this nonce */
     uint8_t nonce, index, channel;
@@ -57,6 +76,7 @@ typedef struct {
 } follow_t;
 
 static void follow_pump(follow_t *f) {
+    output_poll();
     unsigned at = f->tail % FOLLOW_QUEUE, n = f->head - f->tail;
     if (n > FOLLOW_QUEUE - at) n = FOLLOW_QUEUE - at;
     if (n > 63) n = 63; /* never a full packet, which would need an empty one after it */
@@ -91,6 +111,9 @@ static void follow_settings(follow_t *f, const uint8_t *d) {
 }
 /* Has the host asked to stop? An automatic run leaves the input to the command parser. */
 static bool follow_stop(const follow_t *f) {
+#if CONFIG_ESP_SDR_USB_OTG
+    if (!usb_joystick_mounted()) return true; /* a host that starts over needs prompt answers */
+#endif
     return f->automatic ? burst_serial_waiting() : burst_serial_stop_requested();
 }
 static void follow_line(follow_t *f, const char *s, unsigned n) {
@@ -101,6 +124,13 @@ static void follow_line(follow_t *f, const char *s, unsigned n) {
     }
     while (n--) f->queue[f->head++ % FOLLOW_QUEUE] = *s++;
 }
+
+#ifdef JOYSTICK_PROBE
+static int64_t deaf_from, deaf_until;
+#define FOLLOW_DEAF (esp_timer_get_time() >= deaf_from && esp_timer_get_time() < deaf_until)
+#else
+#define FOLLOW_DEAF false
+#endif
 
 /* Wait for a sync packet. Returns false when the run is over. */
 static bool follow_acquire(follow_t *f, int64_t end) {
@@ -129,7 +159,7 @@ static bool follow_acquire(follow_t *f, int64_t end) {
         for (unsigned i = 0; i < found; i++) {
             const lora_packet_t *p = &packets[i];
             const uint8_t *d = p->data;
-            if (p->failed || (d[0] & 3) != 2 || elrs_check(d, f->uid, f->hop) != 0) continue;
+            if (FOLLOW_DEAF || p->failed || (d[0] & 3) != 2 || elrs_check(d, f->uid, f->hop) != 0) continue;
             if (d[4] != f->uid[1] || d[5] != f->uid[2] || d[1] >= ELRS_HOPS ||
                 f->sequence[d[1]] != ELRS_SYNC_CHANNEL)
                 continue;
@@ -140,6 +170,11 @@ static bool follow_acquire(follow_t *f, int64_t end) {
             locked = true;
         }
         follow_pump(f);
+#if CONFIG_ESP_SDR_USB_OTG
+        /* A request to USB has several steps, and every further capture would delay one by 40 ms. */
+        for (int64_t limit = esp_timer_get_time() + 1000000; usb_joystick_busy() && esp_timer_get_time() < limit;)
+            usb_joystick_poll();
+#endif
     }
     f->acquire_us += esp_timer_get_time() - begin;
     if (locked) {
@@ -189,7 +224,7 @@ static bool follow_track(follow_t *f, int64_t end, unsigned pairs) {
         if (now - heard > FOLLOW_HOLD_US) break;
         follow_feed(f);
         if (missed >= FOLLOW_DARK) follow_led(f, false);
-        if (now >= end || (f->automatic && follow_stop(f))) {
+        if (now >= end || ((f->automatic || FOLLOW_LOOK) && follow_stop(f))) {
             more = false;
             break;
         }
@@ -236,17 +271,16 @@ static bool follow_track(follow_t *f, int64_t end, unsigned pairs) {
         if (slot == 0 && (p.data[0] & 3) == 2 && (p.data[1] != f->index || p.data[2] != f->nonce)) slot = -1;
         unsigned us = (unsigned)(esp_timer_get_time() - done);
         if (us > f->decode_us) f->decode_us = us;
-        if (slot < 0) {
+        if (FOLLOW_DEAF || slot < 0) {
             missed++;
             continue;
         }
         missed = 0;
         heard = done;
         follow_led(f, true);
-        if ((p.data[0] & 3) == 0) {
-            elrs_channels(p.data, f->nonce, f->denominator, f->hybrid, f->servo_us);
-            servo_packet(f->servo_us);
-        } else if ((p.data[0] & 3) == 2)
+        if ((p.data[0] & 3) == 0)
+            output_packet(f->channel_out, p.data, f->nonce, f->denominator, f->hybrid);
+        else if ((p.data[0] & 3) == 2)
             follow_settings(f, p.data);
         f->valid++;
         int64_t seen = r.start_us + p.start / 2;
@@ -290,8 +324,8 @@ static const char *follow_run(const uint8_t uid[4], unsigned sf, unsigned second
     }
     if (!f || !f->wide || !f->queue || !f->scratch || !f->narrow) {
         error = "ERR memory\n";
-    } else if (!servo_begin()) {
-        error = "ERR servo\n";
+    } else if (!output_begin()) {
+        error = OUTPUT_ERROR;
     } else {
         follow_watchdog(f, true);
         /* Leave the pin alone if a GPIO command drives it. */
@@ -302,7 +336,7 @@ static const char *follow_run(const uint8_t uid[4], unsigned sf, unsigned second
         s3_fofs = 400;
         int64_t end = seconds ? esp_timer_get_time() + (int64_t)seconds * 1000000 : INT64_MAX;
         while (follow_acquire(f, end) && follow_track(f, end, pairs)) {}
-        servo_end();
+        output_end();
         follow_watchdog(f, false);
         if (f->automatic) {
             if (f->midline) (void)burst_serial_try_send("\n", 1);
@@ -344,7 +378,7 @@ static bool elrs_follow_command(const char *line) {
     } else if (burst_parse_uints(line, fields, 2) != 2)
         fields[0] = 0;
     const char *error;
-    if (!lora_rx_scratch(fields[0]) || fields[1] < 1 || fields[1] > 3600)
+    if (!elrs_scratch(fields[0]) || fields[1] < 1 || fields[1] > 3600)
         error = "ERR args\n";
     else if (stored && !elrs_uid_load(uid))
         error = "ERR uid\n";
@@ -359,9 +393,34 @@ static bool elrs_follow_command(const char *line) {
     return true;
 }
 
+#ifdef JOYSTICK_PROBE
+/* TESTUID and DEAF, see joystick_probe.h. */
+static uint8_t test_uid[4];
+static bool test_uid_set;
+static bool follow_probe_command(const char *line) {
+    unsigned from, length;
+    if (sscanf(line, "DEAF %u %u", &from, &length) == 2) {
+        deaf_from = esp_timer_get_time() + (int64_t)from * 1000000;
+        deaf_until = deaf_from + (int64_t)length * 1000000;
+        reply("OK\n");
+        return true;
+    }
+    if (strncmp(line, "TESTUID ", 8)) return false;
+    test_uid_set = strlen(line) == 16 && elrs_hex(line + 8, test_uid, 4);
+    reply(test_uid_set ? "OK\n" : "ERR args\n");
+    return true;
+}
+#endif
+
 /* burst_serial_idle: receive with the stored UID until a host sends something. */
 static void elrs_autostart(void) {
     uint8_t uid[4];
+#ifdef JOYSTICK_PROBE
+    if (test_uid_set && ring_capture_dual_active()) {
+        (void)follow_run(test_uid, FOLLOW_AUTO_SF, 0);
+        return;
+    }
+#endif
     if (ring_capture_dual_active() && elrs_uid_load(uid)) (void)follow_run(uid, FOLLOW_AUTO_SF, 0);
     memset(uid, 0, sizeof(uid));
 }

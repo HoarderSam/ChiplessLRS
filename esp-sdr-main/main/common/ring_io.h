@@ -9,6 +9,22 @@
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 #include "hal/usb_serial_jtag_ll.h"
 #endif
+#if CONFIG_ESP_SDR_USB_OTG
+/* USB OTG needs its interrupt, which is masked during a capture. The caller looks for input
+ * between captures, and commands that stream are refused. */
+static bool ring_input_available(void) {
+    return false;
+}
+static int ring_read_byte(uint8_t *b) {
+    (void)b;
+    return 0;
+}
+static int ring_write(const uint8_t *p, unsigned n) {
+    (void)p;
+    (void)n;
+    return 0;
+}
+#else
 static bool ring_input_available(void) {
     if (burst_serial_port() == BURST_SERIAL_UART) return uart_ll_get_rxfifo_len(&UART0) > 0;
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
@@ -48,3 +64,4 @@ static int ring_write(const uint8_t *p, unsigned n) {
     return 0;
 #endif
 }
+#endif

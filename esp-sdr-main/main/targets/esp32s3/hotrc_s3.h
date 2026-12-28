@@ -117,7 +117,7 @@ static void hotrc_s3_run(void) {
     gpio_set_direction(GPIO_NUM_0, GPIO_MODE_INPUT);
     gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
 
-    tune_rx(2441);
+    s3_tune(2441);
     rx_bandwidth_dcap(2000000);
 
     const char *banner = "[HOTRC-S3] Dual-core Chipless RX ready. BIND=GPIO0, Freq=2431/2441MHz\r\n";
@@ -133,11 +133,10 @@ static void hotrc_s3_run(void) {
             (now_ms - last_hop_ms >= 1000)) {
             last_hop_ms = now_ms;
             s3_freq_mhz = (s3_freq_mhz == 2441) ? 2431 : 2441;
-            tune_rx(s3_freq_mhz);
+            s3_tune((unsigned)s3_freq_mhz);
         }
 
-        unsigned elapsed_us = 0;
-        if (acquire_iq(HOTRC_S3_BURST_N, 6, &elapsed_us)) {
+        if (capture(HOTRC_S3_BURST_N, 6, 0)) {
             int32_t sum_i = 0, sum_q = 0;
             for (unsigned j = 0; j < HOTRC_S3_BURST_N; j += 8) {
                 uint32_t w = IQ_BUFFER[j];

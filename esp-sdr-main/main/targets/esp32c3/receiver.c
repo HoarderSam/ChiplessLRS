@@ -238,7 +238,7 @@ static void hotrc_c3_run(void) {
     hotrc_rf_backend_t backend;
     hotrc_wifi_sdr_backend_init(&sdr, &backend, 16000000UL, 1000000UL);
     sdr.demod.cfg.expected_len = 0; /* Capture raw bytes after 0x1BDF5D66 */
-    sdr.demod.cfg.max_sync_errors = 16; /* Report even partial (50%) sync hits */
+    sdr.demod.cfg.max_sync_errors = 4; /* Strict tolerance to avoid noise false positives */
 
     hotrc_rx_t rx;
     hotrc_rx_config_t rcfg;

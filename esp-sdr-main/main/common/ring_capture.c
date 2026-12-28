@@ -1,3 +1,4 @@
+#include "esp_idf_version.h"
 /*
  * Continuous RF capture: S3/C6/C61 bank rotation.
  *

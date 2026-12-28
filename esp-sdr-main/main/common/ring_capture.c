@@ -1543,12 +1543,16 @@ static void c1_start(void) {
     hbuf = heap_caps_aligned_alloc(16, 2 * RING_SPEC_NFFT_MAX * sizeof(int16_t),
                                    MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
     if (!hbuf) return; /* no second core: single-core SPEC */
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
     cpu_utility_ll_unstall_cpu(1);
     cpu_utility_ll_enable_clock_and_reset_app_cpu();
     ets_set_appcpu_boot_addr((uint32_t)s3_core1_entry);
     int64_t t0 = esp_timer_get_time();
     while (!c1.alive && esp_timer_get_time() - t0 < 50000) {}
     c1_ok = c1.alive != 0;
+#else
+    (void)s3_core1_entry;
+#endif
 }
 #endif /* CONFIG_IDF_TARGET_ESP32S3: core 1 */
 

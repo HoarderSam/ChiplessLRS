@@ -248,7 +248,7 @@ static void hotrc_c3_run(void) {
     /* Apply demod overrides AFTER hotrc_rx_init(), which calls sdr_backend_init()
      * and resets cfg back to defaults (expected_len=10, max_sync_errors=2)! */
     sdr.demod.cfg.expected_len = 0;    /* Raw capture of 12 bytes after 0x1BDF5D66 */
-    sdr.demod.cfg.max_sync_errors = 8; /* Test tolerance: up to 8/32 bit errors */
+    sdr.demod.cfg.max_sync_errors = 4; /* Clean tolerance (4/32 bits) */
 
     /* Tune C3 Wi-Fi LO to HotRC DS600 V3 Slot 1 live TX frequency (2441 MHz) */
     tune_rx(2441);
@@ -296,17 +296,21 @@ static void hotrc_c3_run(void) {
         capture_run(24000u, &cap);
         if (cap.pairs >= 16000u) {
             const unsigned burst_n = cap.pairs;
+            /* Fast 1-pass DC + energy estimate (step 16 = 8x faster than full scan) */
             int32_t sum_i = 0, sum_q = 0;
-            for (unsigned j = 0; j < burst_n; j += 4) {
-                uint32_t w = CAPTURE_IQ[j];
-                sum_i += (int16_t)((w & 0x3FFu) << 6) >> 6;
-                sum_q += (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
-            }
-            int16_t dc_i = (int16_t)(sum_i / (int32_t)(burst_n / 4));
-            int16_t dc_q = (int16_t)(sum_q / (int32_t)(burst_n / 4));
-
             uint32_t sum_abs = 0;
-            for (unsigned j = 0; j < burst_n; j += 4) {
+            unsigned cnt = 0;
+            for (unsigned j = 0; j < burst_n; j += 16) {
+                uint32_t w = CAPTURE_IQ[j];
+                int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
+                int16_t sq = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+                sum_i += si;
+                sum_q += sq;
+                cnt++;
+            }
+            int16_t dc_i = (int16_t)(sum_i / (int32_t)cnt);
+            int16_t dc_q = (int16_t)(sum_q / (int32_t)cnt);
+            for (unsigned j = 0; j < burst_n; j += 16) {
                 uint32_t w = CAPTURE_IQ[j];
                 int16_t si = (int16_t)((int16_t)((w & 0x3FFu) << 6) >> 6) - dc_i;
                 int16_t sq = (int16_t)((int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6) - dc_q;
@@ -316,11 +320,11 @@ static void hotrc_c3_run(void) {
                 if (aq > iq_peak) iq_peak = aq;
                 sum_abs += (uint32_t)(ai + aq);
             }
-            uint32_t m = sum_abs / ((burst_n / 4) * 2);
+            uint32_t m = sum_abs / (cnt * 2u);
             if (m > iq_mean) iq_mean = m;
 
-            /* Squelch disabled for testing: demodulate every 1.5 ms capture */
-            {
+            /* Fast noise gate: skip dead-quiet noise (avg 40..100), pass all TX (avg 135..216) */
+            if (m >= 120u) {
                 int8_t iq_pairs[256 * 2];
                 for (unsigned base = 0; base < burst_n; base += 256) {
                     unsigned chunk = (burst_n - base < 256u) ? (burst_n - base) : 256u;

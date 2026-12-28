@@ -237,6 +237,7 @@ static void hotrc_c3_run(void) {
     hotrc_wifi_sdr_ctx_t sdr;
     hotrc_rf_backend_t backend;
     hotrc_wifi_sdr_backend_init(&sdr, &backend, 16000000UL, 1000000UL);
+    sdr.demod.cfg.expected_len = 0; /* Capture raw bytes after 0xF7A38F72 */
 
     hotrc_rx_t rx;
     hotrc_rx_config_t rcfg;
@@ -321,6 +322,20 @@ static void hotrc_c3_run(void) {
             uint32_t m = sum_abs / (burst_n * 2);
             if (m > iq_mean) iq_mean = m;
             iq_ok_cnt++;
+        }
+
+        if (sdr.have_pkt) {
+            char rawline[128];
+            int rn = snprintf(rawline, sizeof(rawline), "[RAW] len=0x%02X:", (unsigned)sdr.pkt.len);
+            unsigned show = (sdr.pkt.len < 12u) ? sdr.pkt.len : 12u;
+            for (unsigned bi = 0; bi < show && rn < (int)sizeof(rawline) - 6; bi++) {
+                rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pkt.data[bi]);
+            }
+            if (rn < (int)sizeof(rawline) - 3) {
+                rawline[rn++] = '\r';
+                rawline[rn++] = '\n';
+            }
+            burst_serial_send(rawline, (size_t)rn);
         }
 
         hotrc_rx_poll(&rx, now_ms);

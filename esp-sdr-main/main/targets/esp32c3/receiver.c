@@ -247,6 +247,7 @@ static void hotrc_c3_run(void) {
 
     /* Tune C3 Wi-Fi LO to HotRC DS600 V3 BIND channel (0x21 = 2435 MHz) */
     tune_rx(2402 + HOTRC_V3_BIND_CHANNEL);
+    rx_filter = rx_bandwidth_dcap(2000000); /* Narrow RX filter (~2 MHz) for GFSK in noisy 2.4GHz */
 
     const char *banner = "[HOTRC] C3 Chipless RX ready. BIND=GPIO9, LED=GPIO8, Freq=2435MHz\r\n";
     burst_serial_send(banner, strlen(banner));
@@ -263,24 +264,26 @@ static void hotrc_c3_run(void) {
         }
         last_pressed = pressed;
 
-        /* Acquire live IQ10 burst at 16 MSps (divider=6) and feed GFSK demodulator */
+        /* Acquire live IQ10 burst at 16 MSps (divider=6, 2048 samples = 128 us) */
         unsigned elapsed_us = 0;
-        const unsigned burst_n = 256;
+        const unsigned burst_n = 2048;
         if (acquire_iq(burst_n, 6, &elapsed_us)) {
             int8_t iq_pairs[256 * 2];
-            for (unsigned j = 0; j < burst_n; j++) {
-                uint32_t w = IQ_BUFFER[j];
-                int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
-                int16_t sq = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
-                int16_t ai = (si < 0) ? -si : si;
-                int16_t aq = (sq < 0) ? -sq : sq;
-                if (ai > iq_peak) iq_peak = ai;
-                if (aq > iq_peak) iq_peak = aq;
-                iq_pairs[2 * j]     = (int8_t)(si >> 2);
-                iq_pairs[2 * j + 1] = (int8_t)(sq >> 2);
+            for (unsigned base = 0; base < burst_n; base += 256) {
+                for (unsigned j = 0; j < 256; j++) {
+                    uint32_t w = IQ_BUFFER[base + j];
+                    int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
+                    int16_t sq = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+                    int16_t ai = (si < 0) ? -si : si;
+                    int16_t aq = (sq < 0) ? -sq : sq;
+                    if (ai > iq_peak) iq_peak = ai;
+                    if (aq > iq_peak) iq_peak = aq;
+                    iq_pairs[2 * j]     = (int8_t)(si >> 2);
+                    iq_pairs[2 * j + 1] = (int8_t)(sq >> 2);
+                }
+                hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, 256, now_ms);
             }
             iq_ok_cnt++;
-            hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, burst_n, now_ms);
         }
 
         hotrc_rx_poll(&rx, now_ms);
@@ -312,7 +315,7 @@ static void hotrc_c3_run(void) {
             if (n > 0) burst_serial_send(line, (size_t)n);
             iq_peak = 0;
         }
-        vTaskDelay(pdMS_TO_TICKS(5));
+        taskYIELD();
     }
 }
 

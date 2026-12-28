@@ -50,6 +50,7 @@ static void hotrc_s3_demod_task(void *arg) {
     hotrc_wifi_sdr_set_sync_word(&sdr, 0x1BDF5D66UL);
 
     uint32_t last_print_ms = 0;
+    uint32_t last_bits_ms = 0;
     uint32_t prev_sync_hits = 0;
     bool last_pressed = false;
 
@@ -65,7 +66,31 @@ static void hotrc_s3_demod_task(void *arg) {
         if (idx >= 0) {
             uint32_t cap_ms = s3_ready_ms;
             s3_ready_idx = -1;
-            hotrc_wifi_sdr_feed_iq(&sdr, s3_pp_buf[idx], HOTRC_S3_BURST_N, cap_ms);
+            const int8_t *iq = s3_pp_buf[idx];
+            if (s3_iq_mean >= 150u && (cap_ms - last_bits_ms >= 2000u)) {
+                last_bits_ms = cap_ms;
+                char bline[160];
+                int bn = snprintf(bline, sizeof(bline), "[BITS] avg=%lu fofs=%d:", (unsigned long)s3_iq_mean, s3_fofs);
+                for (unsigned byte_i = 0; byte_i < 24u && bn < (int)sizeof(bline) - 6; byte_i++) {
+                    uint8_t b = 0;
+                    for (unsigned bit_i = 0; bit_i < 8u; bit_i++) {
+                        unsigned s0 = (byte_i * 8u + bit_i) * 16u + 8u;
+                        if (s0 + 1u < HOTRC_S3_BURST_N) {
+                            int32_t i0 = iq[2u * (s0 - 1u)], q0 = iq[2u * (s0 - 1u) + 1u];
+                            int32_t i1 = iq[2u * s0],        q1 = iq[2u * s0 + 1u];
+                            int32_t fm = i0 * q1 - q0 * i1;
+                            b = (uint8_t)((b << 1) | (fm > 0 ? 1u : 0u));
+                        }
+                    }
+                    bn += snprintf(bline + bn, sizeof(bline) - (size_t)bn, " %02X", b);
+                }
+                if (bn < (int)sizeof(bline) - 3) {
+                    bline[bn++] = '\r';
+                    bline[bn++] = '\n';
+                }
+                burst_serial_send(bline, (size_t)bn);
+            }
+            hotrc_wifi_sdr_feed_iq(&sdr, iq, HOTRC_S3_BURST_N, cap_ms);
 
             if (sdr.demod.sync_hits > prev_sync_hits) {
                 int64_t now_us = esp_timer_get_time();

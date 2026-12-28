@@ -263,10 +263,8 @@ static void hotrc_c3_run(void) {
         uint32_t bps;
         uint32_t sync;
         const char *label;
-    } sweep_cfg[3] = {
+    } sweep_cfg[1] = {
         { 1000000UL, 0xF7A38F72UL, "1M+air" },
-        { 1000000UL, 0xE4090139UL, "1M+tx" },
-        { 1000000UL, 0x12345678UL, "1M+bind" },
     };
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);

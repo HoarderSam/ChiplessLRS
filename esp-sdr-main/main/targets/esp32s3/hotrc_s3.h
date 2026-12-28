@@ -74,8 +74,8 @@ static void hotrc_s3_demod_task(void *arg) {
                 prev_sync_hits = sdr.demod.sync_hits;
                 if (sdr.has_packet) {
                     char rawline[144];
-                    int rn = snprintf(rawline, sizeof(rawline), "[RAW] %dM dt=%ldms avg=%lu len=0x%02X:",
-                                      (int)s3_freq_mhz, dt_ms, (unsigned long)s3_iq_mean, (unsigned)sdr.pending_pkt.len);
+                    int rn = snprintf(rawline, sizeof(rawline), "[RAW] %dM fofs=%d dt=%ldms avg=%lu len=0x%02X:",
+                                      (int)s3_freq_mhz, s3_fofs, dt_ms, (unsigned long)s3_iq_mean, (unsigned)sdr.pending_pkt.len);
                     unsigned show = (sdr.pending_pkt.len < 12u) ? sdr.pending_pkt.len : 12u;
                     for (unsigned bi = 0; bi < show && rn < (int)sizeof(rawline) - 6; bi++) {
                         rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pending_pkt.data[bi]);
@@ -96,9 +96,9 @@ static void hotrc_s3_demod_task(void *arg) {
             last_print_ms = now_ms;
             char line[128];
             int n = snprintf(line, sizeof(line),
-                             "[%s] %dM IQ=%lu drop=%lu pk=%d avg=%lu sync=%lu len=0x%02X\r\n",
+                             "[%s] %dM fofs=%d IQ=%lu drop=%lu pk=%d avg=%lu sync=%lu len=0x%02X\r\n",
                              hotrc_state_name(hotrc_rx_get_state(&rx)),
-                             (int)s3_freq_mhz,
+                             (int)s3_freq_mhz, s3_fofs,
                              (unsigned long)s3_iq_ok,
                              (unsigned long)s3_iq_drop,
                              (int)s3_iq_peak,
@@ -127,10 +127,19 @@ static void hotrc_s3_run(void) {
     xTaskCreatePinnedToCore(hotrc_s3_demod_task, "hotrc_demod", 8192, NULL, 5, NULL, 1);
 
     int wr_idx = 0;
-    uint32_t last_hop_ms = 0;
+    static const int fofs_tbl[3] = {0, 200, -200};
+    int fofs_idx = 0;
+    uint32_t last_fofs_ms = 0;
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
-        /* Locked to 2441 MHz (all live HotRC DS600 V3 [RAW] packets seen here) */
+        /* Sweep crystal frequency offset (0 / +200 / -200 kHz) every 2s while searching */
+        if ((s3_last_sync_us == 0 || (esp_timer_get_time() - s3_last_sync_us > 500000LL)) &&
+            (now_ms - last_fofs_ms >= 2000)) {
+            last_fofs_ms = now_ms;
+            fofs_idx = (fofs_idx + 1) % 3;
+            s3_fofs = fofs_tbl[fofs_idx];
+            s3_tune(2441);
+        }
 
         if (capture(HOTRC_S3_BURST_N, 6, 0)) {
             int32_t sum_i = 0, sum_q = 0;

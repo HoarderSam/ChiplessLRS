@@ -417,5 +417,6 @@ void app_main(void) {
     (void)usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
     ESP_ERROR_CHECK(usb_serial_jtag_driver_uninstall());
     burst_serial_init();
-    hotrc_c3_run();
+    hotrc_spec_run();
+    /* Temporarily paused: hotrc_c3_run(); */
 }

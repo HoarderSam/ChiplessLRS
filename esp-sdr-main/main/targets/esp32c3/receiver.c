@@ -260,6 +260,8 @@ static void hotrc_c3_run(void) {
     uint32_t last_print_ms = 0;
     uint32_t prev_sync_hits = 0;
     int64_t  last_sync_us = 0;
+    int      cur_freq_mhz = 2441;
+    uint32_t last_hop_ms = 0;
     uint32_t last_sweep_ms = 0;
     uint8_t  sweep_idx = 0;
     uint32_t iq_ok_cnt = 0;
@@ -295,6 +297,13 @@ static void hotrc_c3_run(void) {
         /* TDMA superframe tracking (59.75 ms period, +-10 ms window):
          * After a sync hit, skip the dead gap and wake up at +49.75 ms to hunt
          * tightly across 49.75..69.75 ms. Fall back to free search if missed. */
+        /* Dual-slot TX hop (2431 <-> 2441 MHz) every 1s while searching */
+        if (last_sync_us == 0 && (now_ms - last_hop_ms >= 1000)) {
+            last_hop_ms = now_ms;
+            cur_freq_mhz = (cur_freq_mhz == 2441) ? 2431 : 2441;
+            tune_rx(cur_freq_mhz);
+        }
+
         if (last_sync_us > 0) {
             int64_t elapsed_sync_us = esp_timer_get_time() - last_sync_us;
             if (elapsed_sync_us < 49750LL) {

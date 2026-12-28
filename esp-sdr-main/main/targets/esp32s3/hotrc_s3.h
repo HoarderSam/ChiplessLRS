@@ -117,6 +117,7 @@ static void hotrc_s3_run(void) {
     gpio_set_direction(GPIO_NUM_0, GPIO_MODE_INPUT);
     gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
 
+    hotrc_s3_quiet = true;
     s3_tune(2441);
     rx_bandwidth_dcap(2000000);
 

@@ -161,6 +161,7 @@ static void gain_reconfigure(void) {
 static unsigned probe_source, probe_clock, probe_adc = 4;
 extern void rom_dac_rate_set(unsigned);
 static bool probe_capture;
+static bool hotrc_s3_quiet;
 #endif
 static bool capture(unsigned n, unsigned divider, unsigned format) {
     if (divider != 0 && divider != 1 && divider != 6) {
@@ -219,6 +220,7 @@ static bool capture(unsigned n, unsigned divider, unsigned format) {
             return false;
         }
     }
+    if (hotrc_s3_quiet) return true;
     return burst_send_capture(n, format, elapsed);
 }
 

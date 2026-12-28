@@ -414,8 +414,8 @@ static void hotrc_c3_run(void) {
             hotrc_rx_get_channels(&rx, &ch);
             char line[224];
             int n = snprintf(line, sizeof(line),
-                             "[%s] %s IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu len=0x%02X\r\n",
-                             hotrc_state_name(st), sweep_cfg[sweep_idx].label,
+                             "[%s] %dM IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu len=0x%02X\r\n",
+                             hotrc_state_name(st), cur_freq_mhz,
                              (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean,
                              (unsigned long)sdr.demod.sync_hits, (unsigned long)sdr.demod.len_rejects,
                              (unsigned)sdr.demod.last_len);

@@ -374,7 +374,8 @@ static void hotrc_c3_run(void) {
             iq_mean = 0;
         }
         /* Yield 1 tick every 20 bursts so IDLE resets watchdog without going deaf 99% of the time */
-        if ((iq_ok_cnt % 20u) == 0u) {
+        /* Yield 1 tick every 64 bursts to triple RF listening duty cycle while feeding watchdog */
+        if ((iq_ok_cnt % 64u) == 0u) {
             vTaskDelay(1);
         }
     }

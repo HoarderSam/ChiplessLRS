@@ -45,8 +45,8 @@ static void hotrc_spec_run(void) {
                 }
                 pwr = sum_abs / (burst_n * 2);
             }
-            /* Map avg magnitude (~100..460) to ASCII ramp [0..9] */
-            int level = (pwr > 100u) ? (int)((pwr - 100u) / 36u) : 0;
+            /* Map avg magnitude (~60..240) to ASCII ramp [0..9] for crisp contrast */
+            int level = (pwr > 60u) ? (int)((pwr - 60u) / 20u) : 0;
             if (level < 0) level = 0;
             if (level > 9) level = 9;
             line[i] = ramp[level];

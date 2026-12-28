@@ -237,8 +237,6 @@ static void hotrc_c3_run(void) {
     hotrc_wifi_sdr_ctx_t sdr;
     hotrc_rf_backend_t backend;
     hotrc_wifi_sdr_backend_init(&sdr, &backend, 16000000UL, 1000000UL);
-    sdr.demod.cfg.expected_len = 0; /* Capture raw bytes after 0x1BDF5D66 */
-    sdr.demod.cfg.max_sync_errors = 30; /* Extreme diagnostic: <= 30 errors out of 32 bits */
 
     hotrc_rx_t rx;
     hotrc_rx_config_t rcfg;
@@ -246,6 +244,11 @@ static void hotrc_c3_run(void) {
     rcfg.backend = &backend;
     rcfg.on_state = hotrc_c3_state_cb;
     hotrc_rx_init(&rx, &rcfg);
+
+    /* Apply demod overrides AFTER hotrc_rx_init(), which calls sdr_backend_init()
+     * and resets cfg back to defaults (expected_len=10, max_sync_errors=2)! */
+    sdr.demod.cfg.expected_len = 0;    /* Raw capture of 12 bytes after 0x1BDF5D66 */
+    sdr.demod.cfg.max_sync_errors = 4; /* Clean tolerance (4/32 bits) */
 
     /* Tune C3 Wi-Fi LO to HotRC DS600 V3 Slot 1 live TX frequency (2441 MHz) */
     tune_rx(2441);

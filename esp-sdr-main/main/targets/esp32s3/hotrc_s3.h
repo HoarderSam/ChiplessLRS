@@ -67,28 +67,39 @@ static void hotrc_s3_demod_task(void *arg) {
             uint32_t cap_ms = s3_ready_ms;
             s3_ready_idx = -1;
             const int8_t *iq = s3_pp_buf[idx];
-            if (s3_iq_mean >= 150u && (cap_ms - last_bits_ms >= 2000u)) {
-                last_bits_ms = cap_ms;
-                char bline[160];
-                int bn = snprintf(bline, sizeof(bline), "[BITS] avg=%lu fofs=%d:", (unsigned long)s3_iq_mean, s3_fofs);
-                for (unsigned byte_i = 0; byte_i < 24u && bn < (int)sizeof(bline) - 6; byte_i++) {
+            if (s3_iq_mean >= 150u && (cap_ms - last_bits_ms >= 1000u)) {
+                uint8_t raw_b[24];
+                unsigned trans = 0;
+                int prev_bit = -1;
+                for (unsigned byte_i = 0; byte_i < 24u; byte_i++) {
                     uint8_t b = 0;
                     for (unsigned bit_i = 0; bit_i < 8u; bit_i++) {
                         unsigned s0 = (byte_i * 8u + bit_i) * 16u + 8u;
+                        int cur_bit = 0;
                         if (s0 + 1u < HOTRC_S3_BURST_N) {
                             int32_t i0 = iq[2u * (s0 - 1u)], q0 = iq[2u * (s0 - 1u) + 1u];
                             int32_t i1 = iq[2u * s0],        q1 = iq[2u * s0 + 1u];
-                            int32_t fm = i0 * q1 - q0 * i1;
-                            b = (uint8_t)((b << 1) | (fm > 0 ? 1u : 0u));
+                            cur_bit = ((i0 * q1 - q0 * i1) > 0) ? 1 : 0;
                         }
+                        if (byte_i < 4u && prev_bit >= 0 && cur_bit != prev_bit) trans++;
+                        prev_bit = cur_bit;
+                        b = (uint8_t)((b << 1) | (uint8_t)cur_bit);
                     }
-                    bn += snprintf(bline + bn, sizeof(bline) - (size_t)bn, " %02X", b);
+                    raw_b[byte_i] = b;
                 }
-                if (bn < (int)sizeof(bline) - 3) {
-                    bline[bn++] = '\r';
-                    bline[bn++] = '\n';
+                if (trans >= 10u) {
+                    last_bits_ms = cap_ms;
+                    char bline[160];
+                    int bn = snprintf(bline, sizeof(bline), "[BITS] tr=%u avg=%lu:", trans, (unsigned long)s3_iq_mean);
+                    for (unsigned byte_i = 0; byte_i < 24u && bn < (int)sizeof(bline) - 6; byte_i++) {
+                        bn += snprintf(bline + bn, sizeof(bline) - (size_t)bn, " %02X", raw_b[byte_i]);
+                    }
+                    if (bn < (int)sizeof(bline) - 3) {
+                        bline[bn++] = '\r';
+                        bline[bn++] = '\n';
+                    }
+                    burst_serial_send(bline, (size_t)bn);
                 }
-                burst_serial_send(bline, (size_t)bn);
             }
             hotrc_wifi_sdr_feed_iq(&sdr, iq, HOTRC_S3_BURST_N, cap_ms);
 

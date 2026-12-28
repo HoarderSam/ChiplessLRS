@@ -1,10 +1,11 @@
 #ifndef HOTRC_S3_H
 #define HOTRC_S3_H
 
-/* Dual-core HotRC DS600 V3 chipless GFSK receiver for ESP32-S3 / T-Display-S3.
+/* Dual-core HotRC DS600 V3 (F-06AT-V01) chipless GFSK receiver for ESP32-S3 / T-Display-S3.
  * Core 0: continuous IQ capture (2441 MHz, 16 MSps, 2 MHz RX filter).
  * Core 1: FM discriminator + Q8 edge-tracking PLL over the FULL 1024 us burst,
- *         then full-burst 32-word RM(1,5) / PN31 (x^5+x^3+1) codeword decoder.
+ *         then LT8910 125 kbps 4->32 DSSS decoder + CRC-16/CCITT-ref verification
+ *         + 6 x 11-bit RC channel unpacking (pwm_us = raw + 400).
  * BIND button: GPIO0 (BOOT). */
 
 #include "driver/gpio.h"
@@ -13,35 +14,53 @@
 #include "hotrc_rx.h"
 #include "hotrc_wifi_sdr_backend.h"
 
-#define HOTRC_S3_BURST_N   16384u
-#define HOTRC_S3_MAX_BITS   1280u
-#define HOTRC_S3_MAX_HITS     36u
-#define HOTRC_S3_MAX_CW_ERR    3u
+#define HOTRC_S3_BURST_N        16384u
+#define HOTRC_S3_MAX_BITS        1280u
+#define HOTRC_S3_HDR_MAX_ERR        4u
+#define HOTRC_S3_SYM_MAX_ERR        5u
+#define HOTRC_S3_PKT_BYTES         13u   /* len(1) + type(1) + payload(9) + crc16(2) */
+#define HOTRC_S3_PKT_NIBS          26u   /* 26 x 32 = 832 bits (832 us) */
+#define HOTRC_S3_PKT_BITS       (HOTRC_S3_PKT_NIBS * 32u)
+#define HOTRC_S3_SYNC_OFFSET      260u   /* 8 x 32 sync + 4-bit raw 0x5 trailer */
+#define HOTRC_S3_PWM_OFFSET_US    400u
 
-/* Exact 32-word codebook discovered from live 2441 MHz captures:
- * cw[m] = 0x10B8E11A ^ span[m], where span[1..31] are all 31 cyclic shifts
- * of the degree-5 m-sequence (x^5 + x^3 + 1, poly 0x29) with b30 = 0.
- * Pairwise Hamming distance between ANY two distinct codewords is 16/32. */
-static const uint32_t HOTRC_S3_CW[32] = {
-    0x10B8E11Au, 0x5203FE2Eu, 0xD775C046u, 0x95CEDF72u,
-    0x79B20D66u, 0x3B091252u, 0xBE7F2C3Au, 0xFCC4330Eu,
-    0x47DB078Au, 0x056018BEu, 0x801626D6u, 0xC2AD39E2u,
-    0x2ED1EBF6u, 0x6C6AF4C2u, 0xE91CCAAAu, 0xABA7D59Eu,
-    0x66868813u, 0x243D9727u, 0xA14BA94Fu, 0xE3F0B67Bu,
-    0x0F8C646Fu, 0x4D377B5Bu, 0xC8414533u, 0x8AFA5A07u,
-    0x31E56E83u, 0x735E71B7u, 0xF6284FDFu, 0xB49350EBu,
-    0x58EF82FFu, 0x1A549DCBu, 0x9F22A3A3u, 0xDD99BC97u,
+/* Exact 16-symbol LT8910 125 kbps 4->32 DSSS codebook (nibbles 0x0..0xF).
+ * Derived from the rank-5 RM(1,5)/PN31 (x^5+x^3+1, poly 0x29) codebook and
+ * verified 100% across all 9 baseline states + CH1/CH2 sweeps via CRC-16.
+ * Every pair of distinct codewords has exact Hamming distance 16/32. */
+static const uint32_t HOTRC_S3_NIB_CW[16] = {
+    0x5203FE2Eu, /* 0x0 (m= 1) */
+    0xBE7F2C3Au, /* 0x1 (m= 6) */
+    0x0F8C646Fu, /* 0x2 (m=20) */
+    0xC8414533u, /* 0x3 (m=22) */
+    0xD775C046u, /* 0x4 (m= 2) */
+    0xABA7D59Eu, /* 0x5 (m=15) */
+    0x58EF82FFu, /* 0x6 (m=28) */
+    0x95CEDF72u, /* 0x7 (m= 3) */
+    0x79B20D66u, /* 0x8 (m= 4) */
+    0x10B8E11Au, /* 0x9 (m= 0) */
+    0xB49350EBu, /* 0xA (m=27) */
+    0x243D9727u, /* 0xB (m=17) */
+    0x66868813u, /* 0xC (m=16) */
+    0x6C6AF4C2u, /* 0xD (m=13) */
+    0x47DB078Au, /* 0xE (m= 8) */
+    0xE91CCAAAu, /* 0xF (m=14) */
 };
 
 typedef struct {
-    uint16_t pos;
-    uint8_t  sym;
-    uint8_t  err;
-} hotrc_s3_cw_hit_t;
+    uint16_t raw[HOTRC_CHANNEL_COUNT];
+    uint16_t pwm_us[HOTRC_CHANNEL_COUNT];
+    uint32_t sync_word;
+    uint16_t crc_rx;
+    uint16_t base_bit;
+    uint8_t  err_sum;
+    uint8_t  err_max;
+    uint8_t  pad;
+    bool     has_sync;
+} hotrc_s3_frame_t;
 
 static int8_t  s3_pp_buf[2][HOTRC_S3_BURST_N * 2];
 static uint8_t s3_bits[HOTRC_S3_MAX_BITS];
-static hotrc_s3_cw_hit_t s3_hits[HOTRC_S3_MAX_HITS];
 static volatile int      s3_ready_idx = -1;
 static volatile uint32_t s3_ready_ms  = 0;
 static volatile uint32_t s3_iq_ok     = 0;
@@ -110,55 +129,182 @@ static uint32_t hotrc_s3_get_u32(const uint8_t *bits, unsigned pos) {
     return w;
 }
 
-static uint8_t hotrc_s3_get_u8(const uint8_t *bits, unsigned pos) {
-    uint8_t b = 0;
-    for (unsigned k = 0; k < 8u; k++) {
-        b = (uint8_t)((b << 1) | (bits[pos + k] & 1u));
+static uint16_t hotrc_s3_crc16(const uint8_t *data, size_t len) {
+    /* LT8910 hardware CRC-16/CCITT: poly=0x1021, refin=true, refout=true (0x8408), init=0x0000. */
+    uint16_t crc = 0x0000u;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint16_t)data[i];
+        for (unsigned k = 0; k < 8u; k++) {
+            if (crc & 1u) crc = (uint16_t)((crc >> 1) ^ 0x8408u);
+            else crc >>= 1;
+        }
     }
-    return b;
+    return crc;
 }
 
-static unsigned hotrc_s3_scan_cw(const uint8_t *bits, unsigned nbits,
-                                 hotrc_s3_cw_hit_t *hits, unsigned max_hits) {
-    unsigned nh = 0;
-    if (nbits < 32u || max_hits == 0u) return 0;
-
-    for (unsigned pos = 0; pos + 32u <= nbits && nh < max_hits; ) {
-        uint32_t w = hotrc_s3_get_u32(bits, pos);
-        uint8_t best_e = 255u;
-        uint8_t best_m = 0u;
-        for (uint8_t m = 0; m < 32u; m++) {
-            uint8_t e = (uint8_t)__builtin_popcount(w ^ HOTRC_S3_CW[m]);
-            if (e < best_e) {
-                best_e = e;
-                best_m = m;
-                if (e == 0u) break;
-            }
+static uint8_t hotrc_s3_best_nib(const uint8_t *bits, unsigned pos, uint8_t *out_err) {
+    uint32_t w = hotrc_s3_get_u32(bits, pos);
+    uint8_t best_e = 255u;
+    uint8_t best_n = 0u;
+    for (uint8_t n = 0; n < 16u; n++) {
+        uint8_t e = (uint8_t)__builtin_popcount(w ^ HOTRC_S3_NIB_CW[n]);
+        if (e < best_e) {
+            best_e = e;
+            best_n = n;
+            if (e == 0u) break;
         }
-        if (best_e <= HOTRC_S3_MAX_CW_ERR) {
-            /* Refine over pos..pos+5 to lock onto the exact bit boundary. */
+    }
+    *out_err = best_e;
+    return best_n;
+}
+
+static bool hotrc_s3_decode_nib_track(const uint8_t *bits, unsigned nbits,
+                                      unsigned cur, uint8_t max_err,
+                                      uint8_t *out_nib, uint8_t *out_err, unsigned *out_next) {
+    uint8_t best_e = 255u;
+    uint8_t best_n = 0u;
+    unsigned best_p = cur;
+    static const int8_t offs[3] = {0, -1, 1};
+    for (unsigned oi = 0; oi < 3u; oi++) {
+        int cand = (int)cur + offs[oi];
+        if (cand < 0 || (unsigned)cand + 32u > nbits) continue;
+        uint8_t e = 0u;
+        uint8_t n = hotrc_s3_best_nib(bits, (unsigned)cand, &e);
+        if (e < best_e) {
+            best_e = e;
+            best_n = n;
+            best_p = (unsigned)cand;
+            if (e == 0u) break;
+        }
+    }
+    if (best_e > max_err) return false;
+    *out_nib = best_n;
+    *out_err = best_e;
+    *out_next = best_p + 32u;
+    return true;
+}
+
+static bool hotrc_s3_try_decode_at(const uint8_t *bits, unsigned nbits,
+                                   unsigned base, hotrc_s3_frame_t *out,
+                                   bool *out_hdr_hit) {
+    uint8_t nibs[HOTRC_S3_PKT_NIBS];
+    uint8_t err_sum = 0u;
+    uint8_t err_max = 0u;
+    unsigned cur = base;
+
+    for (unsigned k = 0; k < HOTRC_S3_PKT_NIBS; k++) {
+        uint8_t e = 0u;
+        uint8_t n = 0u;
+        uint8_t lim = (k < 4u) ? HOTRC_S3_HDR_MAX_ERR : HOTRC_S3_SYM_MAX_ERR;
+        unsigned next = cur;
+        if (!hotrc_s3_decode_nib_track(bits, nbits, cur, lim, &n, &e, &next)) {
+            return false;
+        }
+        /* Reject non-0x0A80 headers immediately before decoding payload. */
+        if (k == 0u && n != 0xAu) return false;
+        if (k == 1u && n != 0x0u) return false;
+        if (k == 2u && n != 0x0u) return false;
+        if (k == 3u && n != 0x8u) return false;
+        if (k == 3u && out_hdr_hit) *out_hdr_hit = true;
+        nibs[k] = n;
+        err_sum = (uint8_t)(err_sum + e);
+        if (e > err_max) err_max = e;
+        cur = next;
+    }
+
+    uint8_t pkt[HOTRC_S3_PKT_BYTES];
+    for (unsigned bi = 0; bi < HOTRC_S3_PKT_BYTES; bi++) {
+        pkt[bi] = (uint8_t)(nibs[2u * bi] | (uint8_t)(nibs[2u * bi + 1u] << 4));
+    }
+    uint16_t crc_rx = (uint16_t)pkt[11] | (uint16_t)((uint16_t)pkt[12] << 8);
+    uint16_t crc_calc = hotrc_s3_crc16(pkt, 11u);
+    if (crc_calc != crc_rx) return false;
+
+    uint64_t lo = 0u;
+    for (unsigned bi = 0; bi < 8u; bi++) {
+        lo |= (uint64_t)pkt[2u + bi] << (8u * bi);
+    }
+    uint8_t hi = pkt[10];
+    uint8_t pad = (uint8_t)(hi >> 2);
+    if (pad != 0u) return false;
+
+    out->raw[0] = (uint16_t)(lo & 0x7FFu);
+    out->raw[1] = (uint16_t)((lo >> 11) & 0x7FFu);
+    out->raw[2] = (uint16_t)((lo >> 22) & 0x7FFu);
+    out->raw[3] = (uint16_t)((lo >> 33) & 0x7FFu);
+    out->raw[4] = (uint16_t)((lo >> 44) & 0x7FFu);
+    out->raw[5] = (uint16_t)(((lo >> 55) & 0x1FFu) | (((uint16_t)(hi & 0x03u)) << 9));
+    for (unsigned ch = 0; ch < HOTRC_CHANNEL_COUNT; ch++) {
+        uint16_t us = (uint16_t)(out->raw[ch] + HOTRC_S3_PWM_OFFSET_US);
+        if (us < HOTRC_PWM_MIN_US) us = HOTRC_PWM_MIN_US;
+        if (us > HOTRC_PWM_MAX_US) us = HOTRC_PWM_MAX_US;
+        out->pwm_us[ch] = us;
+    }
+    out->crc_rx   = crc_rx;
+    out->base_bit = (uint16_t)base;
+    out->err_sum  = err_sum;
+    out->err_max  = err_max;
+    out->pad      = pad;
+    out->has_sync = false;
+    out->sync_word = 0u;
+
+    /* Opportunistically decode the 4-byte LT8910 SyncWord (s0..s7) if captured. */
+    if (base >= HOTRC_S3_SYNC_OFFSET) {
+        unsigned scur = base - HOTRC_S3_SYNC_OFFSET;
+        uint8_t snibs[8];
+        bool ok = true;
+        for (unsigned k = 0; k < 8u; k++) {
+            uint8_t e = 0u, n = 0u;
+            unsigned next = scur;
+            if (!hotrc_s3_decode_nib_track(bits, nbits, scur, HOTRC_S3_SYM_MAX_ERR, &n, &e, &next)) {
+                ok = false;
+                break;
+            }
+            snibs[k] = n;
+            scur = next;
+        }
+        if (ok) {
+            uint32_t sw = 0u;
+            for (unsigned bi = 0; bi < 4u; bi++) {
+                uint8_t sb = (uint8_t)(snibs[2u * bi] | (uint8_t)(snibs[2u * bi + 1u] << 4));
+                sw = (sw << 8) | (uint32_t)sb;
+            }
+            out->sync_word = sw;
+            out->has_sync = true;
+        }
+    }
+    return true;
+}
+
+static bool hotrc_s3_find_frame(const uint8_t *bits, unsigned nbits,
+                                hotrc_s3_frame_t *out, uint32_t *out_crc_fail) {
+    if (nbits < HOTRC_S3_PKT_BITS) return false;
+
+    for (unsigned pos = 0; pos + HOTRC_S3_PKT_BITS <= nbits; ) {
+        uint32_t w = hotrc_s3_get_u32(bits, pos);
+        uint8_t e = (uint8_t)__builtin_popcount(w ^ HOTRC_S3_NIB_CW[0xAu]);
+        if (e <= HOTRC_S3_HDR_MAX_ERR) {
+            /* Lock onto the minimum-error alignment of s8 (0xA) within pos..pos+5. */
             unsigned best_pos = pos;
-            for (unsigned p2 = pos + 1u; p2 <= pos + 5u && p2 + 32u <= nbits; p2++) {
-                uint32_t w2 = hotrc_s3_get_u32(bits, p2);
-                for (uint8_t m2 = 0; m2 < 32u; m2++) {
-                    uint8_t e2 = (uint8_t)__builtin_popcount(w2 ^ HOTRC_S3_CW[m2]);
-                    if (e2 < best_e) {
-                        best_e = e2;
-                        best_m = m2;
-                        best_pos = p2;
-                    }
+            uint8_t best_e = e;
+            for (unsigned p2 = pos + 1u; p2 <= pos + 5u && p2 + HOTRC_S3_PKT_BITS <= nbits; p2++) {
+                uint8_t e2 = (uint8_t)__builtin_popcount(hotrc_s3_get_u32(bits, p2) ^ HOTRC_S3_NIB_CW[0xAu]);
+                if (e2 < best_e) {
+                    best_e = e2;
+                    best_pos = p2;
                 }
             }
-            hits[nh].pos = (uint16_t)best_pos;
-            hits[nh].sym = best_m;
-            hits[nh].err = best_e;
-            nh++;
-            pos = best_pos + 26u;
+            bool hdr_hit = false;
+            if (hotrc_s3_try_decode_at(bits, nbits, best_pos, out, &hdr_hit)) {
+                return true;
+            }
+            if (hdr_hit && out_crc_fail) (*out_crc_fail)++;
+            pos = best_pos + 24u;
         } else {
             pos++;
         }
     }
-    return nh;
+    return false;
 }
 
 static void hotrc_s3_state_cb(hotrc_link_state_t state, void *user) {
@@ -183,6 +329,7 @@ static void hotrc_s3_demod_task(void *arg) {
 
     uint32_t last_print_ms = 0;
     uint32_t pkt_count = 0;
+    uint32_t crc_fail_count = 0;
     bool last_pressed = false;
 
     while (1) {
@@ -198,64 +345,27 @@ static void hotrc_s3_demod_task(void *arg) {
             s3_ready_idx = -1;
             unsigned nbits = hotrc_s3_extract_bits(s3_pp_buf[idx], HOTRC_S3_BURST_N,
                                                    s3_bits, HOTRC_S3_MAX_BITS);
-            unsigned nh = hotrc_s3_scan_cw(s3_bits, nbits, s3_hits, HOTRC_S3_MAX_HITS);
-
-            if (nh >= 2u || (nh == 1u && s3_hits[0].err == 0u)) {
+            hotrc_s3_frame_t frame;
+            if (hotrc_s3_find_frame(s3_bits, nbits, &frame, &crc_fail_count)) {
                 int64_t now_us = esp_timer_get_time();
                 long dt_ms = (s3_last_pkt_us > 0) ? (long)((now_us - s3_last_pkt_us) / 1000LL) : 0L;
                 s3_last_pkt_us = now_us;
                 pkt_count++;
 
-                static char pktline[384];
-                int pn = snprintf(pktline, sizeof(pktline),
-                                  "[PKT] %dM dt=%ldms avg=%lu n=%u bits=%u:",
-                                  (int)s3_freq_mhz, dt_ms, (unsigned long)s3_iq_mean, nh, nbits);
-                for (unsigned i = 0; i < nh && pn < (int)sizeof(pktline) - 16; i++) {
-                    if (s3_hits[i].err == 0u) {
-                        pn += snprintf(pktline + pn, sizeof(pktline) - (size_t)pn,
-                                       " @%u:%02u", (unsigned)s3_hits[i].pos, (unsigned)s3_hits[i].sym);
-                    } else {
-                        pn += snprintf(pktline + pn, sizeof(pktline) - (size_t)pn,
-                                       " @%u:%02u(%u)", (unsigned)s3_hits[i].pos,
-                                       (unsigned)s3_hits[i].sym, (unsigned)s3_hits[i].err);
-                    }
+                char sync_str[16] = "";
+                if (frame.has_sync) {
+                    snprintf(sync_str, sizeof(sync_str), " sync=%08lX", (unsigned long)frame.sync_word);
                 }
-                if (pn < (int)sizeof(pktline) - 3) {
-                    pktline[pn++] = '\r';
-                    pktline[pn++] = '\n';
-                }
-                burst_serial_send(pktline, (size_t)pn);
-
-                if (nh >= 2u) {
-                    static char hexline[288];
-                    unsigned first_pos = s3_hits[0].pos;
-                    unsigned last_end  = s3_hits[nh - 1u].pos + 32u;
-                    unsigned avail     = (nbits > first_pos) ? ((nbits - first_pos) / 8u) : 0u;
-                    unsigned span_b    = (last_end > first_pos) ? ((last_end - first_pos + 7u) / 8u) : 0u;
-                    unsigned show_b    = span_b + 8u;
-                    if (show_b > avail) show_b = avail;
-                    if (show_b > 64u)   show_b = 64u;
-
-                    int hn = snprintf(hexline, sizeof(hexline), "[HEX]");
-                    if (first_pos >= 32u) {
-                        hn += snprintf(hexline + hn, sizeof(hexline) - (size_t)hn,
-                                       " pre=%02X%02X%02X%02X",
-                                       hotrc_s3_get_u8(s3_bits, first_pos - 32u),
-                                       hotrc_s3_get_u8(s3_bits, first_pos - 24u),
-                                       hotrc_s3_get_u8(s3_bits, first_pos - 16u),
-                                       hotrc_s3_get_u8(s3_bits, first_pos - 8u));
-                    }
-                    hn += snprintf(hexline + hn, sizeof(hexline) - (size_t)hn, " len=%u:", show_b);
-                    for (unsigned bi = 0; bi < show_b && hn < (int)sizeof(hexline) - 6; bi++) {
-                        hn += snprintf(hexline + hn, sizeof(hexline) - (size_t)hn,
-                                       " %02X", hotrc_s3_get_u8(s3_bits, first_pos + bi * 8u));
-                    }
-                    if (hn < (int)sizeof(hexline) - 3) {
-                        hexline[hn++] = '\r';
-                        hexline[hn++] = '\n';
-                    }
-                    burst_serial_send(hexline, (size_t)hn);
-                }
+                char chline[192];
+                int cn = snprintf(chline, sizeof(chline),
+                                  "[CH] %dM dt=%ldms err=%u/%u%s CH1=%u CH2=%u CH3=%u CH4=%u CH5=%u CH6=%u\r\n",
+                                  (int)s3_freq_mhz, dt_ms,
+                                  (unsigned)frame.err_sum, (unsigned)frame.err_max,
+                                  sync_str,
+                                  (unsigned)frame.pwm_us[0], (unsigned)frame.pwm_us[1],
+                                  (unsigned)frame.pwm_us[2], (unsigned)frame.pwm_us[3],
+                                  (unsigned)frame.pwm_us[4], (unsigned)frame.pwm_us[5]);
+                if (cn > 0) burst_serial_send(chline, (size_t)cn);
             }
             hotrc_rx_poll(&rx, now_ms);
         } else {
@@ -264,15 +374,16 @@ static void hotrc_s3_demod_task(void *arg) {
 
         if (now_ms - last_print_ms >= 500) {
             last_print_ms = now_ms;
-            char line[128];
+            char line[144];
             int n = snprintf(line, sizeof(line),
-                             "[STAT] %dM fofs=%d IQ=%lu drop=%lu pk=%d avg=%lu pkts=%lu\r\n",
+                             "[STAT] %dM fofs=%d IQ=%lu drop=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu\r\n",
                              (int)s3_freq_mhz, s3_fofs,
                              (unsigned long)s3_iq_ok,
                              (unsigned long)s3_iq_drop,
                              (int)s3_iq_peak,
                              (unsigned long)s3_iq_mean,
-                             (unsigned long)pkt_count);
+                             (unsigned long)pkt_count,
+                             (unsigned long)crc_fail_count);
             if (n > 0) burst_serial_send(line, (size_t)n);
             s3_iq_peak = 0;
             s3_iq_mean = 0;

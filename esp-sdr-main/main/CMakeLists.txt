@@ -49,8 +49,11 @@ if(IDF_TARGET STREQUAL "esp32s3" OR IDF_TARGET STREQUAL "esp32c3")
 endif()
 if(IDF_TARGET STREQUAL "esp32c3")
     # The ExpressLRS link rules and binding are shared with the ESP32-S3.
-    list(APPEND target_includes "targets/esp32s3")
-    list(APPEND sources "${target_dir}/lora_c3.c" "${target_dir}/crsf.c" "targets/esp32s3/elrs_link.c")
+    list(APPEND target_includes "targets/esp32s3" "../../hotrc_rx/include")
+    list(APPEND sources "${target_dir}/lora_c3.c" "${target_dir}/crsf.c" "targets/esp32s3/elrs_link.c"
+        "../../hotrc_rx/src/hotrc_rx.c"
+        "../../hotrc_rx/src/hotrc_gfsk_demod.c"
+        "../../hotrc_rx/src/hotrc_wifi_sdr_backend.c")
     if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
         list(APPEND dependencies esp_hal_wdt)
     endif()

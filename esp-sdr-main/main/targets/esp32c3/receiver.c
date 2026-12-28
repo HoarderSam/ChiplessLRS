@@ -209,6 +209,90 @@ static void handle_command(char *line) {
         reply("ERR command\n");
 }
 
+#include "hotrc_rx.h"
+#include "hotrc_wifi_sdr_backend.h"
+#include "driver/gpio.h"
+
+static void hotrc_c3_set_led(bool on) {
+    /* ESP32-C3 SuperMini built-in blue LED is GPIO8, active LOW */
+    gpio_set_level(GPIO_NUM_8, on ? 0 : 1);
+}
+
+static void hotrc_c3_state_cb(hotrc_link_state_t state, void *user_ctx) {
+    (void)user_ctx;
+    char msg[64];
+    int n = snprintf(msg, sizeof(msg), "[HOTRC] State -> %s\r\n", hotrc_state_name(state));
+    if (n > 0) burst_serial_send(msg, (size_t)n);
+}
+
+static void hotrc_c3_run(void) {
+    gpio_reset_pin(GPIO_NUM_8);
+    gpio_set_direction(GPIO_NUM_8, GPIO_MODE_OUTPUT);
+    hotrc_c3_set_led(false);
+
+    gpio_reset_pin(GPIO_NUM_9);
+    gpio_set_direction(GPIO_NUM_9, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(GPIO_NUM_9, GPIO_PULLUP_ONLY);
+
+    hotrc_wifi_sdr_ctx_t sdr;
+    hotrc_rf_backend_t backend;
+    hotrc_wifi_sdr_backend_init(&sdr, &backend, 4000000UL, 1000000UL);
+
+    hotrc_rx_t rx;
+    hotrc_rx_config_t rcfg;
+    hotrc_rx_default_config(&rcfg);
+    rcfg.backend = &backend;
+    rcfg.on_state = hotrc_c3_state_cb;
+    hotrc_rx_init(&rx, &rcfg);
+
+    /* Tune C3 Wi-Fi LO to HotRC DS600 V3 BIND channel (0x21 = 2435 MHz) */
+    tune_rx(2402 + HOTRC_V3_BIND_CHANNEL);
+
+    const char *banner = "[HOTRC] C3 Chipless RX ready. BIND=GPIO9, LED=GPIO8, Freq=2435MHz\r\n";
+    burst_serial_send(banner, strlen(banner));
+
+    uint32_t last_print_ms = 0;
+    bool last_pressed = false;
+    while (1) {
+        uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+        bool pressed = (gpio_get_level(GPIO_NUM_9) == 0);
+        if (pressed && !last_pressed) {
+            hotrc_rx_start_bind(&rx, now_ms);
+        }
+        last_pressed = pressed;
+
+        hotrc_rx_poll(&rx, now_ms);
+
+        hotrc_link_state_t st = hotrc_rx_get_state(&rx);
+        switch (st) {
+            case HOTRC_STATE_LINKED:
+                hotrc_c3_set_led(true);
+                break;
+            case HOTRC_STATE_BINDING:
+                hotrc_c3_set_led(((now_ms / 100) % 2) == 0);
+                break;
+            default:
+                hotrc_c3_set_led(((now_ms / 500) % 2) == 0);
+                break;
+        }
+
+        if (now_ms - last_print_ms >= 200) {
+            last_print_ms = now_ms;
+            hotrc_channels_t ch;
+            hotrc_rx_get_channels(&rx, &ch);
+            char line[160];
+            int n = snprintf(line, sizeof(line),
+                             "[%s] RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
+                             hotrc_state_name(st), ch.rssi_pct,
+                             ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],
+                             ch.raw[2], ch.pwm_us[2], ch.raw[3], ch.pwm_us[3],
+                             ch.raw[4], ch.pwm_us[4], ch.raw[5], ch.pwm_us[5]);
+            if (n > 0) burst_serial_send(line, (size_t)n);
+        }
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+}
+
 void app_main(void) {
     esp_log_level_set("*", ESP_LOG_NONE);
     esp_err_t e = nvs_flash_init();
@@ -234,6 +318,5 @@ void app_main(void) {
     (void)usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
     ESP_ERROR_CHECK(usb_serial_jtag_driver_uninstall());
     burst_serial_init();
-    burst_serial_idle = elrs_autostart;
-    burst_serial_serve(handle_command);
+    hotrc_c3_run();
 }

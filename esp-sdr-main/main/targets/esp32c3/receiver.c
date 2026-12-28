@@ -237,7 +237,8 @@ static void hotrc_c3_run(void) {
     hotrc_wifi_sdr_ctx_t sdr;
     hotrc_rf_backend_t backend;
     hotrc_wifi_sdr_backend_init(&sdr, &backend, 16000000UL, 1000000UL);
-    sdr.demod.cfg.expected_len = 0; /* Capture raw bytes after 0xF7A38F72 */
+    sdr.demod.cfg.expected_len = 0; /* Capture raw bytes after 0x1BDF5D66 */
+    sdr.demod.cfg.max_sync_errors = 16; /* Report even partial (50%) sync hits */
 
     hotrc_rx_t rx;
     hotrc_rx_config_t rcfg;
@@ -372,15 +373,11 @@ static void hotrc_c3_run(void) {
             hotrc_rx_get_channels(&rx, &ch);
             char line[224];
             int n = snprintf(line, sizeof(line),
-                             "[%s] %s IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu len=0x%02X RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
+                             "[%s] %s IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu len=0x%02X\r\n",
                              hotrc_state_name(st), sweep_cfg[sweep_idx].label,
                              (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean,
                              (unsigned long)sdr.demod.sync_hits, (unsigned long)sdr.demod.len_rejects,
-                             (unsigned)sdr.demod.last_len,
-                             ch.rssi_pct,
-                             ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],
-                             ch.raw[2], ch.pwm_us[2], ch.raw[3], ch.pwm_us[3],
-                             ch.raw[4], ch.pwm_us[4], ch.raw[5], ch.pwm_us[5]);
+                             (unsigned)sdr.demod.last_len);
             if (n > 0) burst_serial_send(line, (size_t)n);
             iq_peak = 0;
             iq_mean = 0;

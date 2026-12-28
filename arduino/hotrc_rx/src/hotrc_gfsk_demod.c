@@ -108,9 +108,10 @@ bool hotrc_gfsk_feed_bit(hotrc_gfsk_demod_t *d,
         d->last_len = d->cur_byte;
         d->got_len_byte = true;
         if (d->cfg.expected_len == 0) {
-            /* Raw capture mode: treat this byte as data[0] and collect 12 bytes */
-            d->frame_len = 12;
-            d->buf[d->byte_idx++] = d->cur_byte;
+            /* Raw live-channel capture mode: collect bytes 44..55 after SyncWord
+             * (frame bytes 48..59 in ds600_2441.cs8 where CH1..CH6 change live). */
+            d->frame_len = 56;
+            d->byte_idx = 1;
             d->cur_byte = 0;
             return false;
         }

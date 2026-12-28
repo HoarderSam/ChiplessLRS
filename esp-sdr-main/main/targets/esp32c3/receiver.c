@@ -263,7 +263,8 @@ static void hotrc_c3_run(void) {
         uint32_t bps;
         uint32_t sync;
         const char *label;
-    } sweep_cfg[2] = {
+    } sweep_cfg[3] = {
+        { 1000000UL, 0xF7A38F72UL, "1M+air" },
         { 1000000UL, 0xE4090139UL, "1M+tx" },
         { 1000000UL, 0x12345678UL, "1M+bind" },
     };
@@ -278,7 +279,7 @@ static void hotrc_c3_run(void) {
         /* Auto-sweep rate / polarity / SyncWord every 2s while not linked */
         if (!hotrc_rx_is_linked(&rx) && (now_ms - last_sweep_ms >= 2000)) {
             last_sweep_ms = now_ms;
-            sweep_idx = (uint8_t)((sweep_idx + 1) % 2);
+            sweep_idx = (uint8_t)((sweep_idx + 1) % 3);
             sdr.demod.cfg.symbol_rate_bps = sweep_cfg[sweep_idx].bps;
             sdr.demod.sps = 16000000UL / sweep_cfg[sweep_idx].bps;
             sdr.demod.sps_counter = 0;

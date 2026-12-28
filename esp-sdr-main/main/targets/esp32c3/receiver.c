@@ -390,6 +390,8 @@ static void hotrc_c3_run(void) {
     }
 }
 
+#include "hotrc_spec.h"
+
 void app_main(void) {
     esp_log_level_set("*", ESP_LOG_NONE);
     esp_err_t e = nvs_flash_init();

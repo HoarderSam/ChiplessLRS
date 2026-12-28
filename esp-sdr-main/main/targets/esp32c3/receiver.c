@@ -286,22 +286,24 @@ static void hotrc_c3_run(void) {
             hotrc_wifi_sdr_set_sync_word(&sdr, sweep_cfg[0].sync);
         }
 
-        /* Acquire live IQ10 burst at 16 MSps (divider=6, 4096 samples = 256 us) */
-        unsigned elapsed_us = 0;
-        const unsigned burst_n = 8192;
-        if (acquire_iq(burst_n, 6, &elapsed_us)) {
+        /* Two-bank contiguous capture via c3_capture.h: 24000 pairs = 1.5 ms @ 16 MSps
+         * (longer than an entire 1.17 ms HotRC DS600 V3 packet!). */
+        capture_t cap;
+        capture_run(24000u, &cap);
+        if (cap.pairs >= 16000u) {
+            const unsigned burst_n = cap.pairs;
             int32_t sum_i = 0, sum_q = 0;
-            for (unsigned j = 0; j < burst_n; j++) {
-                uint32_t w = IQ_BUFFER[j];
+            for (unsigned j = 0; j < burst_n; j += 4) {
+                uint32_t w = CAPTURE_IQ[j];
                 sum_i += (int16_t)((w & 0x3FFu) << 6) >> 6;
                 sum_q += (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
             }
-            int16_t dc_i = (int16_t)(sum_i / (int32_t)burst_n);
-            int16_t dc_q = (int16_t)(sum_q / (int32_t)burst_n);
+            int16_t dc_i = (int16_t)(sum_i / (int32_t)(burst_n / 4));
+            int16_t dc_q = (int16_t)(sum_q / (int32_t)(burst_n / 4));
 
             uint32_t sum_abs = 0;
-            for (unsigned j = 0; j < burst_n; j++) {
-                uint32_t w = IQ_BUFFER[j];
+            for (unsigned j = 0; j < burst_n; j += 4) {
+                uint32_t w = CAPTURE_IQ[j];
                 int16_t si = (int16_t)((int16_t)((w & 0x3FFu) << 6) >> 6) - dc_i;
                 int16_t sq = (int16_t)((int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6) - dc_q;
                 int16_t ai = (si < 0) ? -si : si;
@@ -310,15 +312,16 @@ static void hotrc_c3_run(void) {
                 if (aq > iq_peak) iq_peak = aq;
                 sum_abs += (uint32_t)(ai + aq);
             }
-            uint32_t m = sum_abs / (burst_n * 2);
+            uint32_t m = sum_abs / ((burst_n / 4) * 2);
             if (m > iq_mean) iq_mean = m;
 
             /* Energy squelch: skip demodulation on pure noise buffers to boost capture rate */
             if (m >= 185u) {
                 int8_t iq_pairs[256 * 2];
                 for (unsigned base = 0; base < burst_n; base += 256) {
-                    for (unsigned j = 0; j < 256; j++) {
-                        uint32_t w = IQ_BUFFER[base + j];
+                    unsigned chunk = (burst_n - base < 256u) ? (burst_n - base) : 256u;
+                    for (unsigned j = 0; j < chunk; j++) {
+                        uint32_t w = CAPTURE_IQ[base + j];
                         int16_t si = (int16_t)(((int16_t)((w & 0x3FFu) << 6) >> 6) - dc_i);
                         int16_t sq = (int16_t)(((int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6) - dc_q);
                         int16_t oi = si >> 2;
@@ -328,7 +331,7 @@ static void hotrc_c3_run(void) {
                         iq_pairs[2 * j]     = (int8_t)oi;
                         iq_pairs[2 * j + 1] = (int8_t)oq;
                     }
-                    hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, 256, now_ms);
+                    hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, chunk, now_ms);
                 }
             }
             iq_ok_cnt++;

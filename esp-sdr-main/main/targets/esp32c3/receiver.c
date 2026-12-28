@@ -315,8 +315,8 @@ static void hotrc_c3_run(void) {
             uint32_t m = sum_abs / ((burst_n / 4) * 2);
             if (m > iq_mean) iq_mean = m;
 
-            /* Energy squelch: threshold 140 matches 1.5 ms window avg (153..193 with TX) */
-            if (m >= 140u) {
+            /* Squelch disabled for testing: demodulate every 1.5 ms capture */
+            {
                 int8_t iq_pairs[256 * 2];
                 for (unsigned base = 0; base < burst_n; base += 256) {
                     unsigned chunk = (burst_n - base < 256u) ? (burst_n - base) : 256u;

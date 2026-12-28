@@ -47,7 +47,7 @@ extern "C" {
 /* Recovered from HotRC DS600 V3 (F-06A, LT89xx 12MHz, SPI Mode 1 / CPHA=1) */
 #define HOTRC_V3_FRAME_LEN            10
 #define HOTRC_V3_HEADER_CTRL          0x80
-#define HOTRC_V3_BIND_CHANNEL         0x21   /* 2402 + 33 = 2435 MHz */
+#define HOTRC_V3_BIND_CHANNEL         0x1D   /* 2402 + 29 = 2431 MHz (confirmed by HackRF) */
 #define HOTRC_V3_BIND_SYNC_HIGH       0x1234 /* LT89xx reg 0x27 */
 #define HOTRC_V3_BIND_SYNC_LOW        0x5678 /* LT89xx reg 0x24 */
 #define HOTRC_V3_FRAME_INTERVAL_MS    5      /* 200 Hz */

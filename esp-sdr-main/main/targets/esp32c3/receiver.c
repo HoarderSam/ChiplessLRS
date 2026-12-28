@@ -255,6 +255,7 @@ static void hotrc_c3_run(void) {
     uint32_t last_print_ms = 0;
     uint32_t iq_ok_cnt = 0;
     int16_t  iq_peak = 0;
+    uint32_t iq_mean = 0;
     bool last_pressed = false;
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
@@ -269,6 +270,7 @@ static void hotrc_c3_run(void) {
         const unsigned burst_n = 2048;
         if (acquire_iq(burst_n, 6, &elapsed_us)) {
             int8_t iq_pairs[256 * 2];
+            uint32_t sum_abs = 0;
             for (unsigned base = 0; base < burst_n; base += 256) {
                 for (unsigned j = 0; j < 256; j++) {
                     uint32_t w = IQ_BUFFER[base + j];
@@ -278,11 +280,14 @@ static void hotrc_c3_run(void) {
                     int16_t aq = (sq < 0) ? -sq : sq;
                     if (ai > iq_peak) iq_peak = ai;
                     if (aq > iq_peak) iq_peak = aq;
+                    sum_abs += (uint32_t)(ai + aq);
                     iq_pairs[2 * j]     = (int8_t)(si >> 2);
                     iq_pairs[2 * j + 1] = (int8_t)(sq >> 2);
                 }
                 hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, 256, now_ms);
             }
+            uint32_t m = sum_abs / (burst_n * 2);
+            if (m > iq_mean) iq_mean = m;
             iq_ok_cnt++;
         }
 
@@ -307,13 +312,14 @@ static void hotrc_c3_run(void) {
             hotrc_rx_get_channels(&rx, &ch);
             char line[192];
             int n = snprintf(line, sizeof(line),
-                             "[%s] IQ=%lu pk=%d RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
-                             hotrc_state_name(st), (unsigned long)iq_ok_cnt, (int)iq_peak, ch.rssi_pct,
+                             "[%s] IQ=%lu pk=%d avg=%lu RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
+                             hotrc_state_name(st), (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean, ch.rssi_pct,
                              ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],
                              ch.raw[2], ch.pwm_us[2], ch.raw[3], ch.pwm_us[3],
                              ch.raw[4], ch.pwm_us[4], ch.raw[5], ch.pwm_us[5]);
             if (n > 0) burst_serial_send(line, (size_t)n);
             iq_peak = 0;
+            iq_mean = 0;
         }
         taskYIELD();
     }

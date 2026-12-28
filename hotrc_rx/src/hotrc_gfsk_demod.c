@@ -30,8 +30,12 @@ void hotrc_gfsk_reset(hotrc_gfsk_demod_t *d)
         return;
     }
     d->sps_counter  = 0;
+    d->phase_q8     = 0;
+    d->prev_sign    = 0;
     d->prev_i       = 0;
     d->prev_q       = 0;
+    memset(d->i_hist, 0, sizeof(d->i_hist));
+    memset(d->q_hist, 0, sizeof(d->q_hist));
     d->dc_est       = 0;
     d->shift_reg    = 0;
     d->in_frame     = false;
@@ -53,6 +57,10 @@ int hotrc_gfsk_init(hotrc_gfsk_demod_t *d, const hotrc_gfsk_cfg_t *cfg)
     d->sps = cfg->sample_rate_hz / cfg->symbol_rate_bps;
     if (d->sps == 0) {
         d->sps = 1;
+    }
+    d->sps_q8 = (int32_t)(((uint64_t)cfg->sample_rate_hz << 8) / cfg->symbol_rate_bps);
+    if (d->sps_q8 < 256) {
+        d->sps_q8 = 256;
     }
     return 0;
 }
@@ -78,6 +86,7 @@ bool hotrc_gfsk_feed_bit(hotrc_gfsk_demod_t *d,
         d->shift_reg = (d->shift_reg << 1) | bit;
         uint8_t errs = popcount32(d->shift_reg ^ d->cfg.sync_word);
         if (errs <= d->cfg.max_sync_errors) {
+            d->sync_hits++;
             d->in_frame     = true;
             d->bit_pos      = 0;
             d->cur_byte     = 0;
@@ -96,17 +105,46 @@ bool hotrc_gfsk_feed_bit(hotrc_gfsk_demod_t *d,
     d->bit_pos = 0;
 
     if (!d->got_len_byte) {
-        d->frame_len = d->cur_byte;
         d->last_len = d->cur_byte;
         d->got_len_byte = true;
+        if (d->cfg.expected_len == 0) {
+            /* Raw capture mode right after 0x1BDF5D66: collect bytes 0..11 immediately */
+            d->frame_len = 12;
+            d->buf[0] = d->cur_byte;
+            d->byte_idx = 1;
+            d->cur_byte = 0;
+            return false;
+        }
+        d->frame_len = d->cur_byte;
         if (d->frame_len == 0 ||
             d->frame_len > HOTRC_MAX_PACKET_LEN ||
-            (d->cfg.expected_len > 0 && d->frame_len != d->cfg.expected_len)) {
+            d->frame_len != d->cfg.expected_len) {
             /* False sync match — resume hunting */
             d->len_rejects++;
             d->in_frame = false;
         }
         d->cur_byte = 0;
+        return false;
+    }
+
+    if (d->cfg.expected_len == 0) {
+        if (d->byte_idx < 12) {
+            d->buf[d->byte_idx] = d->cur_byte;
+        }
+        d->byte_idx++;
+        d->cur_byte = 0;
+        if (d->byte_idx >= d->frame_len) {
+            if (out_pkt) {
+                memset(out_pkt, 0, sizeof(*out_pkt));
+                memcpy(out_pkt->data, d->buf, 12);
+                out_pkt->len        = 12;
+                out_pkt->rf_channel = d->rf_channel;
+                out_pkt->rssi_dbm   = -60;
+                out_pkt->rx_time_ms = now_ms;
+            }
+            d->in_frame = false;
+            return true;
+        }
         return false;
     }
 
@@ -139,9 +177,17 @@ bool hotrc_gfsk_feed_iq(hotrc_gfsk_demod_t *d,
         return false;
     }
 
+    int32_t half_sps_q8 = d->sps_q8 >> 1;
+
     for (size_t n = 0; n < iq_pair_count; n++) {
-        int16_t cur_i = (int16_t)iq[2 * n];
-        int16_t cur_q = (int16_t)iq[2 * n + 1];
+        int16_t raw_i = (int16_t)iq[2 * n];
+        int16_t raw_q = (int16_t)iq[2 * n + 1];
+
+        /* 2-tap matched filter suppresses HF noise without closing the bit eye */
+        int16_t cur_i = (int16_t)((raw_i + d->i_hist[0]) >> 1);
+        int16_t cur_q = (int16_t)((raw_q + d->q_hist[0]) >> 1);
+        d->i_hist[0] = raw_i;
+        d->q_hist[0] = raw_q;
 
         /* FM quadrature discriminator: imag(s[n] * conj(s[n-1])) */
         int32_t fm = (int32_t)d->prev_i * (int32_t)cur_q -
@@ -149,19 +195,38 @@ bool hotrc_gfsk_feed_iq(hotrc_gfsk_demod_t *d,
         d->prev_i = cur_i;
         d->prev_q = cur_q;
 
-        /* Slow DC tracking in Q8 */
+        /* Slow DC tracking in Q8 (adapts to carrier frequency offset) */
         d->dc_est += ((fm << 8) - d->dc_est) >> 10;
         int32_t metric = fm - (d->dc_est >> 8);
+        uint8_t cur_sign = (metric > 0) ? 1 : 0;
 
-        /* Sample one symbol at the middle of each symbol period */
-        if (d->sps_counter == (d->sps / 2)) {
-            uint8_t bit = (metric > 0) ? 1 : 0;
-            if (hotrc_gfsk_feed_bit(d, bit, now_ms, out_pkt)) {
-                d->sps_counter = (d->sps_counter + 1) % d->sps;
+        /* Edge-tracking PLL: on every zero-crossing pull phase smoothly toward 0
+         * so the sampling instant (sps_q8 / 2) locks to the center of the bit eye. */
+        if (cur_sign != d->prev_sign) {
+            if (d->phase_q8 > half_sps_q8) {
+                /* Slightly late transition: pull toward next symbol start */
+                d->phase_q8 += (d->sps_q8 - d->phase_q8) >> 1;
+            } else {
+                /* Slightly early transition: pull toward current symbol start */
+                d->phase_q8 >>= 1;
+            }
+            d->prev_sign = cur_sign;
+        }
+
+        int32_t prev_phase = d->phase_q8;
+        d->phase_q8 += 256; /* +1.0 sample in Q8 */
+
+        if (prev_phase < half_sps_q8 && d->phase_q8 >= half_sps_q8) {
+            if (hotrc_gfsk_feed_bit(d, cur_sign, now_ms, out_pkt)) {
+                while (d->phase_q8 >= d->sps_q8) {
+                    d->phase_q8 -= d->sps_q8;
+                }
                 return true;
             }
         }
-        d->sps_counter = (d->sps_counter + 1) % d->sps;
+        while (d->phase_q8 >= d->sps_q8) {
+            d->phase_q8 -= d->sps_q8;
+        }
     }
 
     return false;

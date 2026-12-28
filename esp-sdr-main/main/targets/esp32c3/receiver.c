@@ -245,14 +245,23 @@ static void hotrc_c3_run(void) {
     rcfg.on_state = hotrc_c3_state_cb;
     hotrc_rx_init(&rx, &rcfg);
 
-    /* Tune C3 Wi-Fi LO to HotRC DS600 V3 BIND channel (0x21 = 2435 MHz) */
-    tune_rx(2402 + HOTRC_V3_BIND_CHANNEL);
+    /* Apply demod overrides AFTER hotrc_rx_init(), which calls sdr_backend_init()
+     * and resets cfg back to defaults (expected_len=10, max_sync_errors=2)! */
+    sdr.demod.cfg.expected_len = 0;    /* Raw capture of 12 bytes after 0x1BDF5D66 */
+    sdr.demod.cfg.max_sync_errors = 4; /* Clean tolerance (4/32 bits) */
+
+    /* Tune C3 Wi-Fi LO to HotRC DS600 V3 Slot 1 live TX frequency (2441 MHz) */
+    tune_rx(2441);
     rx_filter = rx_bandwidth_dcap(2000000); /* Narrow RX filter (~2 MHz) for GFSK in noisy 2.4GHz */
 
-    const char *banner = "[HOTRC] C3 Chipless RX ready. BIND=GPIO9, LED=GPIO8, Freq=2435MHz\r\n";
+    const char *banner = "[HOTRC] C3 Chipless RX ready. BIND=GPIO9, LED=GPIO8, Freq=2441MHz\r\n";
     burst_serial_send(banner, strlen(banner));
 
     uint32_t last_print_ms = 0;
+    uint32_t prev_sync_hits = 0;
+    int64_t  last_sync_us = 0;
+    int      cur_freq_mhz = 2441;
+    uint32_t last_hop_ms = 0;
     uint32_t last_sweep_ms = 0;
     uint8_t  sweep_idx = 0;
     uint32_t iq_ok_cnt = 0;
@@ -263,9 +272,8 @@ static void hotrc_c3_run(void) {
         uint32_t bps;
         uint32_t sync;
         const char *label;
-    } sweep_cfg[2] = {
-        { 1000000UL, 0xE4090139UL, "1M+tx" },
-        { 1000000UL, 0x12345678UL, "1M+bind" },
+    } sweep_cfg[1] = {
+        { 1000000UL, 0x1BDF5D66UL, "1M+data" },
     };
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
@@ -278,50 +286,120 @@ static void hotrc_c3_run(void) {
         /* Auto-sweep rate / polarity / SyncWord every 2s while not linked */
         if (!hotrc_rx_is_linked(&rx) && (now_ms - last_sweep_ms >= 2000)) {
             last_sweep_ms = now_ms;
-            sweep_idx = (uint8_t)((sweep_idx + 1) % 2);
-            sdr.demod.cfg.symbol_rate_bps = sweep_cfg[sweep_idx].bps;
-            sdr.demod.sps = 16000000UL / sweep_cfg[sweep_idx].bps;
+            sweep_idx = 0;
+            sdr.demod.cfg.expected_len = 0;
+            sdr.demod.cfg.symbol_rate_bps = sweep_cfg[0].bps;
+            sdr.demod.sps = 16000000UL / sweep_cfg[0].bps;
             sdr.demod.sps_counter = 0;
-            hotrc_wifi_sdr_set_sync_word(&sdr, sweep_cfg[sweep_idx].sync);
+            hotrc_wifi_sdr_set_sync_word(&sdr, sweep_cfg[0].sync);
         }
 
-        /* Acquire live IQ10 burst at 16 MSps (divider=6, 2048 samples = 128 us) */
-        unsigned elapsed_us = 0;
-        const unsigned burst_n = 2048;
-        if (acquire_iq(burst_n, 6, &elapsed_us)) {
-            int32_t sum_i = 0, sum_q = 0;
-            for (unsigned j = 0; j < burst_n; j++) {
-                uint32_t w = IQ_BUFFER[j];
-                sum_i += (int16_t)((w & 0x3FFu) << 6) >> 6;
-                sum_q += (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
-            }
-            int16_t dc_i = (int16_t)(sum_i / (int32_t)burst_n);
-            int16_t dc_q = (int16_t)(sum_q / (int32_t)burst_n);
+        /* TDMA superframe tracking (59.75 ms period, +-10 ms window):
+         * After a sync hit, skip the dead gap and wake up at +49.75 ms to hunt
+         * tightly across 49.75..69.75 ms. Fall back to free search if missed. */
+        /* Dual-slot TX hop (2431 <-> 2441 MHz) every 1s while searching */
+        if (last_sync_us == 0 && (now_ms - last_hop_ms >= 1000)) {
+            last_hop_ms = now_ms;
+            cur_freq_mhz = (cur_freq_mhz == 2441) ? 2431 : 2441;
+            tune_rx(cur_freq_mhz);
+        }
 
-            int8_t iq_pairs[256 * 2];
-            uint32_t sum_abs = 0;
-            for (unsigned base = 0; base < burst_n; base += 256) {
-                for (unsigned j = 0; j < 256; j++) {
-                    uint32_t w = IQ_BUFFER[base + j];
-                    int16_t si = (int16_t)(((int16_t)((w & 0x3FFu) << 6) >> 6) - dc_i);
-                    int16_t sq = (int16_t)(((int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6) - dc_q);
-                    int16_t ai = (si < 0) ? -si : si;
-                    int16_t aq = (sq < 0) ? -sq : sq;
-                    if (ai > iq_peak) iq_peak = ai;
-                    if (aq > iq_peak) iq_peak = aq;
-                    sum_abs += (uint32_t)(ai + aq);
-                    int16_t oi = si >> 2;
-                    int16_t oq = sq >> 2;
-                    if (oi > 127) oi = 127; else if (oi < -128) oi = -128;
-                    if (oq > 127) oq = 127; else if (oq < -128) oq = -128;
-                    iq_pairs[2 * j]     = (int8_t)oi;
-                    iq_pairs[2 * j + 1] = (int8_t)oq;
-                }
-                hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, 256, now_ms);
+        if (last_sync_us > 0) {
+            int64_t elapsed_sync_us = esp_timer_get_time() - last_sync_us;
+            if (elapsed_sync_us < 49750LL) {
+                vTaskDelay(1);
+                continue;
             }
-            uint32_t m = sum_abs / (burst_n * 2);
+            if (elapsed_sync_us > 75000LL) {
+                last_sync_us = 0; /* Missed window -> resume free search */
+            }
+        }
+
+        /* Two-bank contiguous capture via c3_capture.h: 24000 pairs = 1.5 ms @ 16 MSps
+         * (longer than an entire 1.17 ms HotRC DS600 V3 packet!). */
+        capture_t cap;
+        capture_run(24000u, &cap);
+        if (cap.pairs >= 16000u) {
+            const unsigned burst_n = cap.pairs;
+            /* Fast 1-pass DC + energy estimate (step 16 = 8x faster than full scan) */
+            int32_t sum_i = 0, sum_q = 0;
+            uint32_t sum_abs = 0;
+            unsigned cnt = 0;
+            for (unsigned j = 0; j < burst_n; j += 16) {
+                uint32_t w = CAPTURE_IQ[j];
+                int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
+                int16_t sq = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+                sum_i += si;
+                sum_q += sq;
+                cnt++;
+            }
+            int16_t dc_i = (int16_t)(sum_i / (int32_t)cnt);
+            int16_t dc_q = (int16_t)(sum_q / (int32_t)cnt);
+            for (unsigned j = 0; j < burst_n; j += 16) {
+                uint32_t w = CAPTURE_IQ[j];
+                int16_t si = (int16_t)((int16_t)((w & 0x3FFu) << 6) >> 6) - dc_i;
+                int16_t sq = (int16_t)((int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6) - dc_q;
+                int16_t ai = (si < 0) ? -si : si;
+                int16_t aq = (sq < 0) ? -sq : sq;
+                if (ai > iq_peak) iq_peak = ai;
+                if (aq > iq_peak) iq_peak = aq;
+                sum_abs += (uint32_t)(ai + aq);
+            }
+            uint32_t m = sum_abs / (cnt * 2u);
             if (m > iq_mean) iq_mean = m;
+
+            /* Fast noise gate: skip dead-quiet noise (avg 40..100), pass all TX (avg 135..216) */
+            if (m >= 120u) {
+                int8_t iq_pairs[256 * 2];
+                for (unsigned base = 0; base < burst_n; base += 256) {
+                    unsigned chunk = (burst_n - base < 256u) ? (burst_n - base) : 256u;
+                    for (unsigned j = 0; j < chunk; j++) {
+                        uint32_t w = CAPTURE_IQ[base + j];
+                        int16_t si = (int16_t)(((int16_t)((w & 0x3FFu) << 6) >> 6) - dc_i);
+                        int16_t sq = (int16_t)(((int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6) - dc_q);
+                        int16_t oi = si >> 2;
+                        int16_t oq = sq >> 2;
+                        if (oi > 127) oi = 127; else if (oi < -128) oi = -128;
+                        if (oq > 127) oq = 127; else if (oq < -128) oq = -128;
+                        iq_pairs[2 * j]     = (int8_t)oi;
+                        iq_pairs[2 * j + 1] = (int8_t)oq;
+                    }
+                    hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, chunk, now_ms);
+                }
+            }
             iq_ok_cnt++;
+        }
+
+        if (sdr.demod.sync_hits > prev_sync_hits) {
+            int64_t now_us = esp_timer_get_time();
+            long dt_ms = (last_sync_us > 0) ? (long)((now_us - last_sync_us) / 1000LL) : 0L;
+            last_sync_us = now_us;
+            prev_sync_hits = sdr.demod.sync_hits;
+            if (sdr.has_packet) {
+                char rawline[144];
+                int rn = snprintf(rawline, sizeof(rawline), "[RAW] dt=%ldms len=0x%02X:", dt_ms, (unsigned)sdr.pending_pkt.len);
+                unsigned show = (sdr.pending_pkt.len < 12u) ? sdr.pending_pkt.len : 12u;
+                for (unsigned bi = 0; bi < show && rn < (int)sizeof(rawline) - 6; bi++) {
+                    rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pending_pkt.data[bi]);
+                }
+                if (rn < (int)sizeof(rawline) - 3) {
+                    rawline[rn++] = '\r';
+                    rawline[rn++] = '\n';
+                }
+                burst_serial_send(rawline, (size_t)rn);
+            }
+        } else if (sdr.has_packet) {
+            char rawline[128];
+            int rn = snprintf(rawline, sizeof(rawline), "[RAW] len=0x%02X:", (unsigned)sdr.pending_pkt.len);
+            unsigned show = (sdr.pending_pkt.len < 12u) ? sdr.pending_pkt.len : 12u;
+            for (unsigned bi = 0; bi < show && rn < (int)sizeof(rawline) - 6; bi++) {
+                rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pending_pkt.data[bi]);
+            }
+            if (rn < (int)sizeof(rawline) - 3) {
+                rawline[rn++] = '\r';
+                rawline[rn++] = '\n';
+            }
+            burst_serial_send(rawline, (size_t)rn);
         }
 
         hotrc_rx_poll(&rx, now_ms);
@@ -345,22 +423,24 @@ static void hotrc_c3_run(void) {
             hotrc_rx_get_channels(&rx, &ch);
             char line[224];
             int n = snprintf(line, sizeof(line),
-                             "[%s] %s IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu len=0x%02X RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
-                             hotrc_state_name(st), sweep_cfg[sweep_idx].label,
+                             "[%s] %dM IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu len=0x%02X\r\n",
+                             hotrc_state_name(st), cur_freq_mhz,
                              (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean,
                              (unsigned long)sdr.demod.sync_hits, (unsigned long)sdr.demod.len_rejects,
-                             (unsigned)sdr.demod.last_len,
-                             ch.rssi_pct,
-                             ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],
-                             ch.raw[2], ch.pwm_us[2], ch.raw[3], ch.pwm_us[3],
-                             ch.raw[4], ch.pwm_us[4], ch.raw[5], ch.pwm_us[5]);
+                             (unsigned)sdr.demod.last_len);
             if (n > 0) burst_serial_send(line, (size_t)n);
             iq_peak = 0;
             iq_mean = 0;
         }
-        taskYIELD();
+        /* Yield 1 tick every 20 bursts so IDLE resets watchdog without going deaf 99% of the time */
+        /* Yield 1 tick every 64 bursts to triple RF listening duty cycle while feeding watchdog */
+        if ((iq_ok_cnt % 64u) == 0u) {
+            vTaskDelay(1);
+        }
     }
 }
+
+#include "hotrc_spec.h"
 
 void app_main(void) {
     esp_log_level_set("*", ESP_LOG_NONE);
@@ -388,4 +468,5 @@ void app_main(void) {
     ESP_ERROR_CHECK(usb_serial_jtag_driver_uninstall());
     burst_serial_init();
     hotrc_c3_run();
+    /* Spectrogram paused: hotrc_spec_run(); */
 }

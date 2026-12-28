@@ -59,14 +59,21 @@ if(IDF_TARGET STREQUAL "esp32c3")
     endif()
 endif()
 if(IDF_TARGET STREQUAL "esp32s3")
-    list(APPEND sources "common/ring_capture.c" "${target_dir}/lora_rx.c" "${target_dir}/elrs_link.c" "${target_dir}/joystick_report.c" "${target_dir}/usb_joystick.c" "${target_dir}/s3_fft_rnd.S" "${target_dir}/s3_unpack.S" "${target_dir}/s3_core1.S" "${target_dir}/s3_firdot.S")
+    list(APPEND target_includes "../../hotrc_rx/include")
+    list(APPEND sources "common/ring_capture.c" "${target_dir}/lora_rx.c" "${target_dir}/elrs_link.c" "${target_dir}/joystick_report.c" "${target_dir}/usb_joystick.c" "${target_dir}/s3_fft_rnd.S" "${target_dir}/s3_unpack.S" "${target_dir}/s3_core1.S" "${target_dir}/s3_firdot.S"
+        "../../hotrc_rx/src/hotrc_rx.c"
+        "../../hotrc_rx/src/hotrc_gfsk_demod.c"
+        "../../hotrc_rx/src/hotrc_wifi_sdr_backend.c")
     # SPEC-mode FFT; bundled copy in components/esp-dsp, the component manager stays disabled.
     list(APPEND dependencies esp-dsp esp_psram esp_driver_ledc)
     if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
         list(APPEND dependencies esp_hal_wdt)
     endif()
     # Only linked with CONFIG_ESP_SDR_USB_OTG.
-    list(APPEND dependencies esp_hal_usb tinyusb_s3)
+    if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+        list(APPEND dependencies esp_hal_usb)
+    endif()
+    list(APPEND dependencies tinyusb_s3)
     list(APPEND fragments "${target_dir}/linker.lf")
     list(APPEND probes SAMPLE_RATE_PROBE FILTER_REGISTER_PROBE S3_RF_PROBE JOYSTICK_PROBE)
 elseif(IDF_TARGET STREQUAL "esp32c5" OR IDF_TARGET STREQUAL "esp32c6" OR IDF_TARGET STREQUAL "esp32c61")

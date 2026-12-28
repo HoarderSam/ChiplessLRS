@@ -261,6 +261,21 @@ static void hotrc_c3_run(void) {
         }
         last_pressed = pressed;
 
+        /* Acquire live IQ10 burst at 4 MSps (divider=20) and feed GFSK demodulator */
+        unsigned elapsed_us = 0;
+        const unsigned burst_n = 256;
+        if (acquire_iq(burst_n, 20, &elapsed_us)) {
+            int8_t iq_pairs[256 * 2];
+            for (unsigned j = 0; j < burst_n; j++) {
+                uint32_t w = IQ_BUFFER[j];
+                int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
+                int16_t sq = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+                iq_pairs[2 * j]     = (int8_t)(si >> 2);
+                iq_pairs[2 * j + 1] = (int8_t)(sq >> 2);
+            }
+            hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, burst_n, now_ms);
+        }
+
         hotrc_rx_poll(&rx, now_ms);
 
         hotrc_link_state_t st = hotrc_rx_get_state(&rx);

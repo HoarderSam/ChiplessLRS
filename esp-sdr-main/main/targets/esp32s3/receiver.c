@@ -703,5 +703,7 @@ void app_main(void) {
 #if CONFIG_SPIRAM
     burst_serial_idle = elrs_autostart;
 #endif
-    burst_serial_serve(handle_command);
+#include "hotrc_s3.h"
+
+    hotrc_s3_run();
 }

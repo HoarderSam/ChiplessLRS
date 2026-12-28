@@ -278,16 +278,17 @@ static void hotrc_c3_run(void) {
         /* Auto-sweep rate / polarity / SyncWord every 2s while not linked */
         if (!hotrc_rx_is_linked(&rx) && (now_ms - last_sweep_ms >= 2000)) {
             last_sweep_ms = now_ms;
-            sweep_idx = (uint8_t)((sweep_idx + 1) % 3);
-            sdr.demod.cfg.symbol_rate_bps = sweep_cfg[sweep_idx].bps;
-            sdr.demod.sps = 16000000UL / sweep_cfg[sweep_idx].bps;
+            sweep_idx = 0;
+            sdr.demod.cfg.expected_len = 0;
+            sdr.demod.cfg.symbol_rate_bps = sweep_cfg[0].bps;
+            sdr.demod.sps = 16000000UL / sweep_cfg[0].bps;
             sdr.demod.sps_counter = 0;
-            hotrc_wifi_sdr_set_sync_word(&sdr, sweep_cfg[sweep_idx].sync);
+            hotrc_wifi_sdr_set_sync_word(&sdr, sweep_cfg[0].sync);
         }
 
-        /* Acquire live IQ10 burst at 16 MSps (divider=6, 2048 samples = 128 us) */
+        /* Acquire live IQ10 burst at 16 MSps (divider=6, 4096 samples = 256 us) */
         unsigned elapsed_us = 0;
-        const unsigned burst_n = 2048;
+        const unsigned burst_n = 4096;
         if (acquire_iq(burst_n, 6, &elapsed_us)) {
             int32_t sum_i = 0, sum_q = 0;
             for (unsigned j = 0; j < burst_n; j++) {

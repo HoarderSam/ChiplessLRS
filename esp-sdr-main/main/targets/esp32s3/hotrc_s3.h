@@ -12,7 +12,7 @@
 #include "hotrc_rx.h"
 #include "hotrc_wifi_sdr_backend.h"
 
-#define HOTRC_S3_BURST_N 4096u
+#define HOTRC_S3_BURST_N 16384u
 
 static int8_t  s3_pp_buf[2][HOTRC_S3_BURST_N * 2];
 static volatile int      s3_ready_idx = -1;

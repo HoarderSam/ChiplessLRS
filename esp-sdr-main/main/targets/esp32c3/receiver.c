@@ -246,11 +246,11 @@ static void hotrc_c3_run(void) {
     rcfg.on_state = hotrc_c3_state_cb;
     hotrc_rx_init(&rx, &rcfg);
 
-    /* Tune C3 Wi-Fi LO to HotRC DS600 V3 live TX frequency (2431 MHz, confirmed by HackRF) */
-    tune_rx(2402 + HOTRC_V3_BIND_CHANNEL);
+    /* Tune C3 Wi-Fi LO to HotRC DS600 V3 Slot 1 live TX frequency (2441 MHz) */
+    tune_rx(2441);
     rx_filter = rx_bandwidth_dcap(2000000); /* Narrow RX filter (~2 MHz) for GFSK in noisy 2.4GHz */
 
-    const char *banner = "[HOTRC] C3 Chipless RX ready. BIND=GPIO9, LED=GPIO8, Freq=2431MHz\r\n";
+    const char *banner = "[HOTRC] C3 Chipless RX ready. BIND=GPIO9, LED=GPIO8, Freq=2441MHz\r\n";
     burst_serial_send(banner, strlen(banner));
 
     uint32_t last_print_ms = 0;

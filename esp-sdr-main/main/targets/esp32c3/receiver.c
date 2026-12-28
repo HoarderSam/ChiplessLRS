@@ -290,6 +290,20 @@ static void hotrc_c3_run(void) {
             hotrc_wifi_sdr_set_sync_word(&sdr, sweep_cfg[0].sync);
         }
 
+        /* TDMA superframe tracking (59.75 ms period, +-10 ms window):
+         * After a sync hit, skip the dead gap and wake up at +49.75 ms to hunt
+         * tightly across 49.75..69.75 ms. Fall back to free search if missed. */
+        if (last_sync_us > 0) {
+            int64_t elapsed_sync_us = esp_timer_get_time() - last_sync_us;
+            if (elapsed_sync_us < 49750LL) {
+                vTaskDelay(1);
+                continue;
+            }
+            if (elapsed_sync_us > 75000LL) {
+                last_sync_us = 0; /* Missed window -> resume free search */
+            }
+        }
+
         /* Two-bank contiguous capture via c3_capture.h: 24000 pairs = 1.5 ms @ 16 MSps
          * (longer than an entire 1.17 ms HotRC DS600 V3 packet!). */
         capture_t cap;
@@ -345,7 +359,25 @@ static void hotrc_c3_run(void) {
             iq_ok_cnt++;
         }
 
-        if (sdr.has_packet) {
+        if (sdr.demod.sync_hits > prev_sync_hits) {
+            int64_t now_us = esp_timer_get_time();
+            long dt_ms = (last_sync_us > 0) ? (long)((now_us - last_sync_us) / 1000LL) : 0L;
+            last_sync_us = now_us;
+            prev_sync_hits = sdr.demod.sync_hits;
+            if (sdr.has_packet) {
+                char rawline[144];
+                int rn = snprintf(rawline, sizeof(rawline), "[RAW] dt=%ldms len=0x%02X:", dt_ms, (unsigned)sdr.pending_pkt.len);
+                unsigned show = (sdr.pending_pkt.len < 12u) ? sdr.pending_pkt.len : 12u;
+                for (unsigned bi = 0; bi < show && rn < (int)sizeof(rawline) - 6; bi++) {
+                    rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pending_pkt.data[bi]);
+                }
+                if (rn < (int)sizeof(rawline) - 3) {
+                    rawline[rn++] = '\r';
+                    rawline[rn++] = '\n';
+                }
+                burst_serial_send(rawline, (size_t)rn);
+            }
+        } else if (sdr.has_packet) {
             char rawline[128];
             int rn = snprintf(rawline, sizeof(rawline), "[RAW] len=0x%02X:", (unsigned)sdr.pending_pkt.len);
             unsigned show = (sdr.pending_pkt.len < 12u) ? sdr.pending_pkt.len : 12u;

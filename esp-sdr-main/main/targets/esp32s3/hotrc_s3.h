@@ -157,14 +157,9 @@ static void hotrc_s3_run(void) {
     uint32_t last_fofs_ms = 0;
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
-        /* Sweep crystal frequency offset (0 / +200 / -200 kHz) every 2s while searching */
-        if ((s3_last_sync_us == 0 || (esp_timer_get_time() - s3_last_sync_us > 500000LL)) &&
-            (now_ms - last_fofs_ms >= 2000)) {
-            last_fofs_ms = now_ms;
-            fofs_idx = (fofs_idx + 1) % 3;
-            s3_fofs = fofs_tbl[fofs_idx];
-            s3_tune(2441);
-        }
+        /* Crystal offset confirmed ~0 kHz by [BITS] test:
+         * fofs=+200 -> pure FF, fofs=-200 -> pure 00, fofs=0 -> balanced bitstream. */
+        (void)fofs_tbl; (void)fofs_idx; (void)last_fofs_ms;
 
         if (capture(HOTRC_S3_BURST_N, 6, 0)) {
             int32_t sum_i = 0, sum_q = 0;

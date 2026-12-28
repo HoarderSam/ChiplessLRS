@@ -252,6 +252,8 @@ static void hotrc_c3_run(void) {
     burst_serial_send(banner, strlen(banner));
 
     uint32_t last_print_ms = 0;
+    uint32_t iq_ok_cnt = 0;
+    int16_t  iq_peak = 0;
     bool last_pressed = false;
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
@@ -270,9 +272,14 @@ static void hotrc_c3_run(void) {
                 uint32_t w = IQ_BUFFER[j];
                 int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
                 int16_t sq = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+                int16_t ai = (si < 0) ? -si : si;
+                int16_t aq = (sq < 0) ? -sq : sq;
+                if (ai > iq_peak) iq_peak = ai;
+                if (aq > iq_peak) iq_peak = aq;
                 iq_pairs[2 * j]     = (int8_t)(si >> 2);
                 iq_pairs[2 * j + 1] = (int8_t)(sq >> 2);
             }
+            iq_ok_cnt++;
             hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, burst_n, now_ms);
         }
 
@@ -295,14 +302,15 @@ static void hotrc_c3_run(void) {
             last_print_ms = now_ms;
             hotrc_channels_t ch;
             hotrc_rx_get_channels(&rx, &ch);
-            char line[160];
+            char line[192];
             int n = snprintf(line, sizeof(line),
-                             "[%s] RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
-                             hotrc_state_name(st), ch.rssi_pct,
+                             "[%s] IQ=%lu pk=%d RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
+                             hotrc_state_name(st), (unsigned long)iq_ok_cnt, (int)iq_peak, ch.rssi_pct,
                              ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],
                              ch.raw[2], ch.pwm_us[2], ch.raw[3], ch.pwm_us[3],
                              ch.raw[4], ch.pwm_us[4], ch.raw[5], ch.pwm_us[5]);
             if (n > 0) burst_serial_send(line, (size_t)n);
+            iq_peak = 0;
         }
         vTaskDelay(pdMS_TO_TICKS(5));
     }

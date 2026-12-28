@@ -288,7 +288,7 @@ static void hotrc_c3_run(void) {
 
         /* Acquire live IQ10 burst at 16 MSps (divider=6, 4096 samples = 256 us) */
         unsigned elapsed_us = 0;
-        const unsigned burst_n = 4096;
+        const unsigned burst_n = 8192;
         if (acquire_iq(burst_n, 6, &elapsed_us)) {
             int32_t sum_i = 0, sum_q = 0;
             for (unsigned j = 0; j < burst_n; j++) {

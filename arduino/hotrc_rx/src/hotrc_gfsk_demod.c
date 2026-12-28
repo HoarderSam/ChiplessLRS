@@ -105,17 +105,45 @@ bool hotrc_gfsk_feed_bit(hotrc_gfsk_demod_t *d,
     d->bit_pos = 0;
 
     if (!d->got_len_byte) {
-        d->frame_len = d->cur_byte;
         d->last_len = d->cur_byte;
         d->got_len_byte = true;
+        if (d->cfg.expected_len == 0) {
+            /* Raw capture mode: treat this byte as data[0] and collect 12 bytes */
+            d->frame_len = 12;
+            d->buf[d->byte_idx++] = d->cur_byte;
+            d->cur_byte = 0;
+            return false;
+        }
+        d->frame_len = d->cur_byte;
         if (d->frame_len == 0 ||
             d->frame_len > HOTRC_MAX_PACKET_LEN ||
-            (d->cfg.expected_len > 0 && d->frame_len != d->cfg.expected_len)) {
+            d->frame_len != d->cfg.expected_len) {
             /* False sync match — resume hunting */
             d->len_rejects++;
             d->in_frame = false;
         }
         d->cur_byte = 0;
+        return false;
+    }
+
+    if (d->cfg.expected_len == 0) {
+        if (d->byte_idx >= 44 && d->byte_idx < 56) {
+            d->buf[d->byte_idx - 44] = d->cur_byte;
+        }
+        d->byte_idx++;
+        d->cur_byte = 0;
+        if (d->byte_idx >= d->frame_len) {
+            if (out_pkt) {
+                memset(out_pkt, 0, sizeof(*out_pkt));
+                memcpy(out_pkt->data, d->buf, 12);
+                out_pkt->len        = 12;
+                out_pkt->rf_channel = d->rf_channel;
+                out_pkt->rssi_dbm   = -60;
+                out_pkt->rx_time_ms = now_ms;
+            }
+            d->in_frame = false;
+            return true;
+        }
         return false;
     }
 

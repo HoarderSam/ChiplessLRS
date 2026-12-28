@@ -179,7 +179,7 @@ static void hotrc_s3_run(void) {
             }
             s3_iq_ok++;
         }
-        if ((s3_iq_ok % 32u) == 0u) {
+        if ((s3_iq_ok % 64u) == 0u) {
             vTaskDelay(1);
         }
     }

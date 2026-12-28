@@ -39,36 +39,33 @@ static uint8_t rssi_dbm_to_pct(int8_t dbm)
 }
 
 /**
- * Unpack 6 x 12-bit channels (9 bytes = 72 bits) packed little-endian.
+ * Decode a 10-byte HotRC DS600 V3 (LT89xx FIFO) control frame.
  *
- * NOTE: This is the placeholder wire layout used until Phase 0 RE of the
- * HotRC F-06A confirms the exact bit order, header, CRC, and whitening.
- * Format:
- *   byte[0]: magic/type (0xA5 = control frame, 0xB5 = bind frame)
- *   byte[1..9]: 6 x 12-bit channels, packed LE
- *   byte[10]: simple XOR checksum over byte[0..9]
+ * Recovered from F-06A SPI capture (CPHA=1, 200 Hz, FIFO len = 0x0A):
+ *   byte[0]:    0x80 (control frame header)
+ *   byte[1..9]: 6 x 12-bit channels packed little-endian (72 bits)
+ *
+ * Example captured neutral frame:
+ *   80 38 64 22 96 B0 84 25 2C 01
  */
-static bool decode_placeholder_frame(const hotrc_raw_packet_t *pkt,
-                                     bool *is_bind,
-                                     uint16_t out_raw[HOTRC_CHANNEL_COUNT])
+static bool decode_hotrc_v3_frame(const hotrc_raw_packet_t *pkt,
+                                  bool *is_bind,
+                                  uint16_t out_raw[HOTRC_CHANNEL_COUNT])
 {
-    if (pkt->len < 11) {
-        return false;
-    }
-    uint8_t magic = pkt->data[0];
-    if (magic != 0xA5 && magic != 0xB5) {
+    if (pkt->len < HOTRC_V3_FRAME_LEN) {
         return false;
     }
 
-    uint8_t chk = 0;
-    for (int i = 0; i < 10; i++) {
-        chk ^= pkt->data[i];
+    uint8_t header = pkt->data[0];
+    if (header == 0xB5) {
+        *is_bind = true;
+        return true;
     }
-    if (chk != pkt->data[10]) {
+    if (header != HOTRC_V3_HEADER_CTRL) {
         return false;
     }
 
-    *is_bind = (magic == 0xB5);
+    *is_bind = false;
 
     const uint8_t *b = &pkt->data[1];
     out_raw[0] = (uint16_t)(b[0] | ((b[1] & 0x0F) << 8));
@@ -182,7 +179,7 @@ bool hotrc_rx_process_packet(hotrc_rx_t *rx, const hotrc_raw_packet_t *pkt, uint
 
     bool is_bind = false;
     uint16_t raw[HOTRC_CHANNEL_COUNT];
-    if (!decode_placeholder_frame(pkt, &is_bind, raw)) {
+    if (!decode_hotrc_v3_frame(pkt, &is_bind, raw)) {
         return false;
     }
 

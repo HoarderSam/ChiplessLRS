@@ -19,12 +19,7 @@ static void pack_frame(uint8_t magic, const uint16_t raw[HOTRC_CHANNEL_COUNT], h
     b[7] = (uint8_t)(((raw[4] >> 8) & 0x0F) | ((raw[5] & 0x0F) << 4));
     b[8] = (uint8_t)((raw[5] >> 4) & 0xFF);
 
-    uint8_t chk = 0;
-    for (int i = 0; i < 10; i++) {
-        chk ^= pkt->data[i];
-    }
-    pkt->data[10] = chk;
-    pkt->len = 11;
+    pkt->len = HOTRC_V3_FRAME_LEN;
     pkt->rssi_dbm = -60;
 }
 
@@ -77,8 +72,8 @@ int main(void)
     assert(hotrc_rx_process_packet(&rx, &pkt, 150));
     assert(hotrc_rx_get_state(&rx) == HOTRC_STATE_LINKED);
 
-    /* 4. Control packet decode */
-    pack_frame(0xA5, vals, &pkt);
+    /* 4. Control packet decode (HotRC DS600 V3 0x80 header) */
+    pack_frame(HOTRC_V3_HEADER_CTRL, vals, &pkt);
     assert(hotrc_rx_process_packet(&rx, &pkt, 200));
     assert(g_cb_count == 1);
 

@@ -112,7 +112,7 @@ static void hotrc_s3_demod_task(void *arg) {
                     char rawline[144];
                     int rn = snprintf(rawline, sizeof(rawline), "[RAW] %dM fofs=%d dt=%ldms avg=%lu len=0x%02X:",
                                       (int)s3_freq_mhz, s3_fofs, dt_ms, (unsigned long)s3_iq_mean, (unsigned)sdr.pending_pkt.len);
-                    unsigned show = (sdr.pending_pkt.len < 12u) ? sdr.pending_pkt.len : 12u;
+                    unsigned show = (sdr.pending_pkt.len < 20u) ? sdr.pending_pkt.len : 20u;
                     for (unsigned bi = 0; bi < show && rn < (int)sizeof(rawline) - 6; bi++) {
                         rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pending_pkt.data[bi]);
                     }

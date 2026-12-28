@@ -359,7 +359,7 @@ static void hotrc_c3_run(void) {
             iq_mean = 0;
         }
         /* Yield 1 tick every 20 bursts so IDLE resets watchdog without going deaf 99% of the time */
-        if ((iq_count % 20u) == 0u) {
+        if ((iq_ok_cnt % 20u) == 0u) {
             vTaskDelay(1);
         }
     }

@@ -664,6 +664,8 @@ static void handle_command(char *line) {
         reply("ERR command\n");
 }
 
+#include "hotrc_s3.h"
+
 void app_main(void) {
 #if CONFIG_ESP_SDR_USB_OTG
     usb_joystick_guard();
@@ -703,7 +705,5 @@ void app_main(void) {
 #if CONFIG_SPIRAM
     burst_serial_idle = elrs_autostart;
 #endif
-#include "hotrc_s3.h"
-
     hotrc_s3_run();
 }

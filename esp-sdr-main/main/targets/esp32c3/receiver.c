@@ -324,12 +324,12 @@ static void hotrc_c3_run(void) {
             iq_ok_cnt++;
         }
 
-        if (sdr.have_pkt) {
+        if (sdr.has_packet) {
             char rawline[128];
-            int rn = snprintf(rawline, sizeof(rawline), "[RAW] len=0x%02X:", (unsigned)sdr.pkt.len);
-            unsigned show = (sdr.pkt.len < 12u) ? sdr.pkt.len : 12u;
+            int rn = snprintf(rawline, sizeof(rawline), "[RAW] len=0x%02X:", (unsigned)sdr.pending_pkt.len);
+            unsigned show = (sdr.pending_pkt.len < 12u) ? sdr.pending_pkt.len : 12u;
             for (unsigned bi = 0; bi < show && rn < (int)sizeof(rawline) - 6; bi++) {
-                rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pkt.data[bi]);
+                rn += snprintf(rawline + rn, sizeof(rawline) - (size_t)rn, " %02X", sdr.pending_pkt.data[bi]);
             }
             if (rn < (int)sizeof(rawline) - 3) {
                 rawline[rn++] = '\r';

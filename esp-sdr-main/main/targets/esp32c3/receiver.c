@@ -258,6 +258,8 @@ static void hotrc_c3_run(void) {
     burst_serial_send(banner, strlen(banner));
 
     uint32_t last_print_ms = 0;
+    uint32_t prev_sync_hits = 0;
+    int64_t  last_sync_us = 0;
     uint32_t last_sweep_ms = 0;
     uint8_t  sweep_idx = 0;
     uint32_t iq_ok_cnt = 0;

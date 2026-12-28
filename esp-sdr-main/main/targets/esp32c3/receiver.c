@@ -358,7 +358,7 @@ static void hotrc_c3_run(void) {
             iq_peak = 0;
             iq_mean = 0;
         }
-        taskYIELD();
+        vTaskDelay(1);
     }
 }
 

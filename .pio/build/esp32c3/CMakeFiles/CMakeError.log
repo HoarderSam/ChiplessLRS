@@ -1,0 +1,13 @@
+The C compiler identification could not be found in "D:/Work_prj/revers_HotRC_DS600v3/ChiplessRC-PWM/.pio/build/esp32c3/CMakeFiles/3.16.4/CompilerIdC/a.out"
+
+Compiling the CXX compiler identification source file "CMakeCXXCompilerId.cpp" failed.
+Compiler: C:/Users/user/.platformio/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-g++.exe 
+Build flags: -march=rv32imc_zicsr_zifencei;
+Id flags:  
+
+The output was:
+1
+cc1plus.exe: fatal error: CMakeCXXCompilerId.cpp: No such file or directory
+compilation terminated.
+
+

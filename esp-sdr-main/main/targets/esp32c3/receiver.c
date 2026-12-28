@@ -236,7 +236,7 @@ static void hotrc_c3_run(void) {
 
     hotrc_wifi_sdr_ctx_t sdr;
     hotrc_rf_backend_t backend;
-    hotrc_wifi_sdr_backend_init(&sdr, &backend, 4000000UL, 1000000UL);
+    hotrc_wifi_sdr_backend_init(&sdr, &backend, 16000000UL, 1000000UL);
 
     hotrc_rx_t rx;
     hotrc_rx_config_t rcfg;
@@ -261,10 +261,10 @@ static void hotrc_c3_run(void) {
         }
         last_pressed = pressed;
 
-        /* Acquire live IQ10 burst at 4 MSps (divider=20) and feed GFSK demodulator */
+        /* Acquire live IQ10 burst at 16 MSps (divider=6) and feed GFSK demodulator */
         unsigned elapsed_us = 0;
         const unsigned burst_n = 256;
-        if (acquire_iq(burst_n, 20, &elapsed_us)) {
+        if (acquire_iq(burst_n, 6, &elapsed_us)) {
             int8_t iq_pairs[256 * 2];
             for (unsigned j = 0; j < burst_n; j++) {
                 uint32_t w = IQ_BUFFER[j];

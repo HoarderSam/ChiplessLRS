@@ -269,20 +269,33 @@ static void hotrc_c3_run(void) {
         unsigned elapsed_us = 0;
         const unsigned burst_n = 2048;
         if (acquire_iq(burst_n, 6, &elapsed_us)) {
+            int32_t sum_i = 0, sum_q = 0;
+            for (unsigned j = 0; j < burst_n; j++) {
+                uint32_t w = IQ_BUFFER[j];
+                sum_i += (int16_t)((w & 0x3FFu) << 6) >> 6;
+                sum_q += (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+            }
+            int16_t dc_i = (int16_t)(sum_i / (int32_t)burst_n);
+            int16_t dc_q = (int16_t)(sum_q / (int32_t)burst_n);
+
             int8_t iq_pairs[256 * 2];
             uint32_t sum_abs = 0;
             for (unsigned base = 0; base < burst_n; base += 256) {
                 for (unsigned j = 0; j < 256; j++) {
                     uint32_t w = IQ_BUFFER[base + j];
-                    int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
-                    int16_t sq = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+                    int16_t si = (int16_t)(((int16_t)((w & 0x3FFu) << 6) >> 6) - dc_i);
+                    int16_t sq = (int16_t)(((int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6) - dc_q);
                     int16_t ai = (si < 0) ? -si : si;
                     int16_t aq = (sq < 0) ? -sq : sq;
                     if (ai > iq_peak) iq_peak = ai;
                     if (aq > iq_peak) iq_peak = aq;
                     sum_abs += (uint32_t)(ai + aq);
-                    iq_pairs[2 * j]     = (int8_t)(si >> 2);
-                    iq_pairs[2 * j + 1] = (int8_t)(sq >> 2);
+                    int16_t oi = si >> 2;
+                    int16_t oq = sq >> 2;
+                    if (oi > 127) oi = 127; else if (oi < -128) oi = -128;
+                    if (oq > 127) oq = 127; else if (oq < -128) oq = -128;
+                    iq_pairs[2 * j]     = (int8_t)oi;
+                    iq_pairs[2 * j + 1] = (int8_t)oq;
                 }
                 hotrc_wifi_sdr_feed_iq(&sdr, iq_pairs, 256, now_ms);
             }

@@ -263,13 +263,9 @@ static void hotrc_c3_run(void) {
         uint32_t bps;
         uint32_t sync;
         const char *label;
-    } sweep_cfg[6] = {
-        { 1000000UL, 0x12345678UL, "1M+bind" },
-        { 1000000UL, ~0x12345678UL, "1M-bind" },
+    } sweep_cfg[2] = {
         { 1000000UL, 0xE4090139UL, "1M+tx" },
-        { 1000000UL, ~0xE4090139UL, "1M-tx" },
-        {  500000UL, 0x12345678UL, "500k+bind" },
-        {  250000UL, 0x12345678UL, "250k+bind" },
+        { 1000000UL, 0x12345678UL, "1M+bind" },
     };
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
@@ -282,7 +278,7 @@ static void hotrc_c3_run(void) {
         /* Auto-sweep rate / polarity / SyncWord every 2s while not linked */
         if (!hotrc_rx_is_linked(&rx) && (now_ms - last_sweep_ms >= 2000)) {
             last_sweep_ms = now_ms;
-            sweep_idx = (uint8_t)((sweep_idx + 1) % 6);
+            sweep_idx = (uint8_t)((sweep_idx + 1) % 2);
             sdr.demod.cfg.symbol_rate_bps = sweep_cfg[sweep_idx].bps;
             sdr.demod.sps = 16000000UL / sweep_cfg[sweep_idx].bps;
             sdr.demod.sps_counter = 0;
@@ -349,10 +345,11 @@ static void hotrc_c3_run(void) {
             hotrc_rx_get_channels(&rx, &ch);
             char line[224];
             int n = snprintf(line, sizeof(line),
-                             "[%s] %s IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
+                             "[%s] %s IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu len=0x%02X RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
                              hotrc_state_name(st), sweep_cfg[sweep_idx].label,
                              (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean,
                              (unsigned long)sdr.demod.sync_hits, (unsigned long)sdr.demod.len_rejects,
+                             (unsigned)sdr.demod.last_len,
                              ch.rssi_pct,
                              ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],
                              ch.raw[2], ch.pwm_us[2], ch.raw[3], ch.pwm_us[3],

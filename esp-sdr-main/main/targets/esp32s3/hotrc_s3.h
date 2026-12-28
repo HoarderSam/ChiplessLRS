@@ -47,7 +47,7 @@ static void hotrc_s3_demod_task(void *arg) {
     /* Apply overrides AFTER hotrc_rx_init() so they are not wiped by memset() */
     sdr.demod.cfg.expected_len = 0;
     sdr.demod.cfg.max_sync_errors = 3;
-    hotrc_wifi_sdr_set_sync_word(&sdr, 0x1BDF5D66UL);
+    hotrc_wifi_sdr_set_sync_word(&sdr, 0x5203FE2EUL);
 
     uint32_t last_print_ms = 0;
     uint32_t last_bits_ms = 0;

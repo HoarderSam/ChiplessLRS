@@ -253,10 +253,24 @@ static void hotrc_c3_run(void) {
     burst_serial_send(banner, strlen(banner));
 
     uint32_t last_print_ms = 0;
+    uint32_t last_sweep_ms = 0;
+    uint8_t  sweep_idx = 0;
     uint32_t iq_ok_cnt = 0;
     int16_t  iq_peak = 0;
     uint32_t iq_mean = 0;
     bool last_pressed = false;
+    static const struct {
+        uint32_t bps;
+        uint32_t sync;
+        const char *label;
+    } sweep_cfg[6] = {
+        { 1000000UL, 0x12345678UL, "1M+bind" },
+        { 1000000UL, ~0x12345678UL, "1M-bind" },
+        { 1000000UL, 0xE4090139UL, "1M+tx" },
+        { 1000000UL, ~0xE4090139UL, "1M-tx" },
+        {  500000UL, 0x12345678UL, "500k+bind" },
+        {  250000UL, 0x12345678UL, "250k+bind" },
+    };
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
         bool pressed = (gpio_get_level(GPIO_NUM_9) == 0);
@@ -264,6 +278,16 @@ static void hotrc_c3_run(void) {
             hotrc_rx_start_bind(&rx, now_ms);
         }
         last_pressed = pressed;
+
+        /* Auto-sweep rate / polarity / SyncWord every 2s while not linked */
+        if (!hotrc_rx_is_linked(&rx) && (now_ms - last_sweep_ms >= 2000)) {
+            last_sweep_ms = now_ms;
+            sweep_idx = (uint8_t)((sweep_idx + 1) % 6);
+            sdr.demod.cfg.symbol_rate_bps = sweep_cfg[sweep_idx].bps;
+            sdr.demod.sps = 16000000UL / sweep_cfg[sweep_idx].bps;
+            sdr.demod.sps_counter = 0;
+            hotrc_wifi_sdr_set_sync_word(&sdr, sweep_cfg[sweep_idx].sync);
+        }
 
         /* Acquire live IQ10 burst at 16 MSps (divider=6, 2048 samples = 128 us) */
         unsigned elapsed_us = 0;
@@ -323,10 +347,11 @@ static void hotrc_c3_run(void) {
             last_print_ms = now_ms;
             hotrc_channels_t ch;
             hotrc_rx_get_channels(&rx, &ch);
-            char line[192];
+            char line[224];
             int n = snprintf(line, sizeof(line),
-                             "[%s] IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
-                             hotrc_state_name(st), (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean,
+                             "[%s] %s IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
+                             hotrc_state_name(st), sweep_cfg[sweep_idx].label,
+                             (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean,
                              (unsigned long)sdr.demod.sync_hits, (unsigned long)sdr.demod.len_rejects,
                              ch.rssi_pct,
                              ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],

@@ -35,10 +35,15 @@ typedef struct {
 
 typedef struct {
     hotrc_gfsk_cfg_t cfg;
-    uint32_t         sps;            /* Samples per symbol */
-    uint32_t         sps_counter;    /* Current phase within symbol */
+    uint32_t         sps;            /* Integer samples per symbol */
+    uint32_t         sps_counter;    /* Legacy phase counter */
+    int32_t          sps_q8;         /* Fractional samples per symbol (Q8) */
+    int32_t          phase_q8;       /* Current PLL symbol phase (Q8) */
+    uint8_t          prev_sign;      /* Previous FM metric sign for edge PLL */
     int16_t          prev_i;
     int16_t          prev_q;
+    int16_t          i_hist[3];      /* Short matched-filter history for I */
+    int16_t          q_hist[3];      /* Short matched-filter history for Q */
     int32_t          dc_est;         /* Q8 DC offset estimate */
     uint32_t         shift_reg;      /* Sliding 32-bit SyncWord register */
     bool             in_frame;       /* True after SyncWord matched */

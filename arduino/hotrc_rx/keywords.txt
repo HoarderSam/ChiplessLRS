@@ -1,0 +1,42 @@
+#######################################
+# Syntax Coloring Map for hotrc_rx
+#######################################
+
+# Datatypes (KEYWORD1)
+hotrc_rx_t	KEYWORD1
+hotrc_rx_config_t	KEYWORD1
+hotrc_channels_t	KEYWORD1
+hotrc_link_state_t	KEYWORD1
+hotrc_protocol_config_t	KEYWORD1
+hotrc_raw_packet_t	KEYWORD1
+hotrc_rf_backend_t	KEYWORD1
+
+# Methods and Functions (KEYWORD2)
+hotrc_raw_to_us	KEYWORD2
+hotrc_us_to_raw	KEYWORD2
+hotrc_rx_default_config	KEYWORD2
+hotrc_rx_init	KEYWORD2
+hotrc_rx_deinit	KEYWORD2
+hotrc_rx_start_bind	KEYWORD2
+hotrc_rx_cancel_bind	KEYWORD2
+hotrc_rx_poll	KEYWORD2
+hotrc_rx_get_channels	KEYWORD2
+hotrc_rx_get_state	KEYWORD2
+hotrc_rx_is_linked	KEYWORD2
+hotrc_state_name	KEYWORD2
+hotrc_rx_process_packet	KEYWORD2
+
+# Constants (LITERAL1)
+HOTRC_CHANNEL_COUNT	LITERAL1
+HOTRC_RAW_MIN	LITERAL1
+HOTRC_RAW_MAX	LITERAL1
+HOTRC_RAW_CENTER	LITERAL1
+HOTRC_PWM_MIN_US	LITERAL1
+HOTRC_PWM_MAX_US	LITERAL1
+HOTRC_PWM_CENTER_US	LITERAL1
+HOTRC_DEFAULT_BIND_GPIO	LITERAL1
+HOTRC_STATE_INIT	LITERAL1
+HOTRC_STATE_SEARCHING	LITERAL1
+HOTRC_STATE_BINDING	LITERAL1
+HOTRC_STATE_LINKED	LITERAL1
+HOTRC_STATE_FAILSAFE	LITERAL1

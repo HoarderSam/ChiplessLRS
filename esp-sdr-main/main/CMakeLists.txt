@@ -59,7 +59,11 @@ if(IDF_TARGET STREQUAL "esp32c3")
     endif()
 endif()
 if(IDF_TARGET STREQUAL "esp32s3")
-    list(APPEND sources "common/ring_capture.c" "${target_dir}/lora_rx.c" "${target_dir}/elrs_link.c" "${target_dir}/joystick_report.c" "${target_dir}/usb_joystick.c" "${target_dir}/s3_fft_rnd.S" "${target_dir}/s3_unpack.S" "${target_dir}/s3_core1.S" "${target_dir}/s3_firdot.S")
+    list(APPEND target_includes "../../hotrc_rx/include")
+    list(APPEND sources "common/ring_capture.c" "${target_dir}/lora_rx.c" "${target_dir}/elrs_link.c" "${target_dir}/joystick_report.c" "${target_dir}/usb_joystick.c" "${target_dir}/s3_fft_rnd.S" "${target_dir}/s3_unpack.S" "${target_dir}/s3_core1.S" "${target_dir}/s3_firdot.S"
+        "../../hotrc_rx/src/hotrc_rx.c"
+        "../../hotrc_rx/src/hotrc_gfsk_demod.c"
+        "../../hotrc_rx/src/hotrc_wifi_sdr_backend.c")
     # SPEC-mode FFT; bundled copy in components/esp-dsp, the component manager stays disabled.
     list(APPEND dependencies esp-dsp esp_psram esp_driver_ledc)
     if(IDF_VERSION_MAJOR GREATER_EQUAL 6)

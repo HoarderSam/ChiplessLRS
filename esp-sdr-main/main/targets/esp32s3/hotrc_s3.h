@@ -130,12 +130,7 @@ static void hotrc_s3_run(void) {
     uint32_t last_hop_ms = 0;
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
-        if ((s3_last_sync_us == 0 || (esp_timer_get_time() - s3_last_sync_us > 150000LL)) &&
-            (now_ms - last_hop_ms >= 1000)) {
-            last_hop_ms = now_ms;
-            s3_freq_mhz = (s3_freq_mhz == 2441) ? 2431 : 2441;
-            s3_tune((unsigned)s3_freq_mhz);
-        }
+        /* Locked to 2441 MHz (all live HotRC DS600 V3 [RAW] packets seen here) */
 
         if (capture(HOTRC_S3_BURST_N, 6, 0)) {
             int32_t sum_i = 0, sum_q = 0;

@@ -49,6 +49,8 @@ typedef struct {
     bool             got_len_byte;
     uint8_t          buf[HOTRC_MAX_PACKET_LEN];
     uint8_t          rf_channel;
+    uint32_t         sync_hits;      /* Total SyncWord matches */
+    uint32_t         len_rejects;    /* Matches rejected by length byte */
 } hotrc_gfsk_demod_t;
 
 /** Populate GFSK demodulator config with safe defaults for HotRC DS600 V3. */

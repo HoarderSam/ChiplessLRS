@@ -325,8 +325,10 @@ static void hotrc_c3_run(void) {
             hotrc_rx_get_channels(&rx, &ch);
             char line[192];
             int n = snprintf(line, sizeof(line),
-                             "[%s] IQ=%lu pk=%d avg=%lu RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
-                             hotrc_state_name(st), (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean, ch.rssi_pct,
+                             "[%s] IQ=%lu pk=%d avg=%lu sync=%lu rej=%lu RSSI=%3u%% | CH1:%4u(%4uus) CH2:%4u(%4uus) CH3:%4u(%4uus) CH4:%4u(%4uus) CH5:%4u(%4uus) CH6:%4u(%4uus)\r\n",
+                             hotrc_state_name(st), (unsigned long)iq_ok_cnt, (int)iq_peak, (unsigned long)iq_mean,
+                             (unsigned long)sdr.demod.sync_hits, (unsigned long)sdr.demod.len_rejects,
+                             ch.rssi_pct,
                              ch.raw[0], ch.pwm_us[0], ch.raw[1], ch.pwm_us[1],
                              ch.raw[2], ch.pwm_us[2], ch.raw[3], ch.pwm_us[3],
                              ch.raw[4], ch.pwm_us[4], ch.raw[5], ch.pwm_us[5]);

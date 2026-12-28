@@ -102,6 +102,7 @@ bool hotrc_gfsk_feed_bit(hotrc_gfsk_demod_t *d,
             d->frame_len > HOTRC_MAX_PACKET_LEN ||
             (d->cfg.expected_len > 0 && d->frame_len != d->cfg.expected_len)) {
             /* False sync match — resume hunting */
+            d->len_rejects++;
             d->in_frame = false;
         }
         d->cur_byte = 0;

@@ -34,7 +34,13 @@ extern "C" {
 #define HOTRC_MAX_HOP_CHANNELS   16
 #define HOTRC_MAX_ADDR_LEN       5
 
-#define HOTRC_DEFAULT_BIND_GPIO       0      /* ESP32 BOOT button */
+#ifndef HOTRC_DEFAULT_BIND_GPIO
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(ARDUINO_ESP32C3_DEV) || defined(CONFIG_IDF_TARGET_ESP32C2)
+#define HOTRC_DEFAULT_BIND_GPIO       9      /* ESP32-C3/C2 BOOT button */
+#else
+#define HOTRC_DEFAULT_BIND_GPIO       0      /* ESP32 / ESP32-S3 BOOT button */
+#endif
+#endif
 #define HOTRC_DEFAULT_FAILSAFE_MS     1000
 #define HOTRC_DEFAULT_BIND_TIMEOUT_MS 15000
 

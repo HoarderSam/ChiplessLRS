@@ -1,6 +1,6 @@
 # ChiplessRC-PWM — HotRC DS600 V3 (F-06A) Receiver on ESP32
 
-Приёмник для 6-канального пульта **HotRC DS600 V3** (родной приёмник **F-06A**) на базе **ESP32-C3 / ESP32-S3** (и задел под классический ESP32) с использованием встроенного Wi-Fi радио в режиме **SDR** (без внешнего RF-чипа).
+Приёмник для 6-канального пульта **HotRC DS600 V3** (родной приёмник **F-06A**) на базе **ESP32-C3 / ESP32-S3** и экспериментального классического **ESP32 WROOM** с использованием встроенного Wi-Fi радио в режиме **SDR** (без внешнего RF-чипа).
 
 ---
 
@@ -10,10 +10,11 @@
 |---|---|
 | `hotrc_rx/` | Основная C11-библиотека декодера HotRC DS600 V3 (`hotrc_rx.h/.c`), fixed-point GFSK-демодулятор (`hotrc_gfsk_demod.h/.c`), адаптер Wi-Fi SDR (`hotrc_wifi_sdr_backend.h/.c`), 3 примера и host unit-тесты |
 | `arduino/hotrc_rx/` | Отдельная папка библиотеки в формате **Arduino IDE 1.5+** (`src/`, `library.properties`, `keywords.txt`, `examples/`, `README.md`) |
-| `esp-sdr-main/` | Компоненты **ESP-SDR** для низкоуровневого захвата сырых IQ-сэмплов на **ESP32-C3** и **ESP32-S3** (используются через ESP-IDF / PlatformIO) |
+| `esp-sdr-main/` | Компоненты **ESP-SDR** для низкоуровневого захвата сырых IQ-сэмплов на **ESP32-C3** и **ESP32-S3**, а также экспериментальный backend для классического **ESP32 WROOM** (через ESP-IDF / PlatformIO) |
 | `docs/HOTRC_DS600_V3_PROTOCOL.md` | Полная спецификация восстановленного протокола HotRC DS600 V3 (4→32 DSSS, кадр, 6×11-bit, CRC-16, эталонные векторы) |
 | `tools/hotrc_re/` | Руководство по реверс-инжинирингу протокола F-06A (`RE_GUIDE.md`) |
-| `platformio.ini` | Конфиг **PlatformIO (`framework = espidf`)** для сборки под `esp32c3` и `esp32s3` |
+| `platformio.ini` | Конфиг **PlatformIO (`framework = espidf`)** для сборки под `esp32`, `esp32c3` и `esp32s3` |
+| `docs/ESP32_WROOM_EXPERIMENTS.md` | Classic WROOM wiring, UART commands, snapshot limitations and validation order |
 
 *(Исходные файлы ExpressLRS — `esp32c3-reader/`, `release/`, `web/` — удалены.)*
 
@@ -49,7 +50,22 @@ pio device monitor -e esp32c3
 pio run -e esp32s3
 pio run -e esp32s3 -t upload
 pio device monitor -e esp32s3
+
+# Classic ESP32 WROOM (experimental, UART0 snapshot backend, 4 MB flash)
+pio run -e esp32 -t clean
+pio run -e esp32
+pio run -e esp32 -t upload
+pio device monitor -e esp32
 ```
+
+Classic WROOM profile uses **4 MB flash**, UART0 `GPIO1 TX / GPIO3 RX`,
+initially **1000000 baud, 8N1**. Confirm the exact board and USB-UART bridge
+before flashing; see
+[`docs/ESP32_WROOM_EXPERIMENTS.md`](docs/ESP32_WROOM_EXPERIMENTS.md). It is a
+bounded snapshot experiment, **not continuous capture**. The HotRC command can
+decode the 832-bit payload without SyncWord; PWM, BIND, FHSS and servo output
+remain disabled. The S3 is not part of this experiment and must not be
+soldered.
 
 ### Host unit-тесты (`gcc`, без платы)
 ```bash
@@ -61,6 +77,10 @@ gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
     hotrc_rx/src/hotrc_rx.c hotrc_rx/src/hotrc_gfsk_demod.c \
     hotrc_rx/src/hotrc_wifi_sdr_backend.c hotrc_rx/tests/test_gfsk_demod.c \
     -lm -o /tmp/test_gfsk_demod && /tmp/test_gfsk_demod
+
+gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
+    hotrc_rx/tests/test_dsss_payload.c -lm \
+    -o /tmp/test_dsss_payload && /tmp/test_dsss_payload
 ```
 
 ### Arduino IDE

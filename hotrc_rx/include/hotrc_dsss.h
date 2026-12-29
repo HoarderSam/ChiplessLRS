@@ -55,52 +55,70 @@ typedef struct {
 } hotrc_dsss_frame_t;
 
 
-static unsigned hotrc_dsss_extract_bits(const int8_t *iq, size_t n, uint8_t *out, unsigned max_bits) {
+typedef struct {
+    int16_t i_hist, q_hist;
+    int16_t prev_i, prev_q;
+    int32_t dc_est;
+    int32_t phase_q8;
+    uint8_t prev_sign;
+} hotrc_dsss_extract_state_t;
+
+static inline void hotrc_dsss_extract_reset(hotrc_dsss_extract_state_t *state) {
+    *state = (hotrc_dsss_extract_state_t){0};
+}
+
+/* Process one int8 I/Q pair.  Returns true when the edge PLL emits a bit.
+ * Keeping this sample-level operation shared makes packed-IQ adapters use
+ * exactly the same discriminator and edge tracking as the int8 frontend. */
+static inline bool hotrc_dsss_extract_sample(hotrc_dsss_extract_state_t *state,
+                                              int8_t raw_i, int8_t raw_q,
+                                              uint8_t *out_bit) {
     /* 16 MSps / 1 Mbps = 16.0 samples per symbol (Q8 = 4096, half = 2048). */
     const int32_t sps_q8      = 4096;
     const int32_t half_sps_q8 = 2048;
-    int16_t i_hist = 0, q_hist = 0;
-    int16_t prev_i = 0, prev_q = 0;
-    int32_t dc_est = 0;
-    int32_t phase_q8 = 0;
-    uint8_t prev_sign = 0;
+    int16_t cur_i = (int16_t)(((int16_t)raw_i + state->i_hist) >> 1);
+    int16_t cur_q = (int16_t)(((int16_t)raw_q + state->q_hist) >> 1);
+    state->i_hist = raw_i;
+    state->q_hist = raw_q;
+
+    int32_t fm = (int32_t)state->prev_i * (int32_t)cur_q -
+                 (int32_t)state->prev_q * (int32_t)cur_i;
+    state->prev_i = cur_i;
+    state->prev_q = cur_q;
+
+    /* Multiplication avoids the undefined behaviour of left-shifting a
+     * negative FM value while retaining the original Q8 accumulator. */
+    state->dc_est += ((fm * 256) - state->dc_est) >> 10;
+    int32_t metric = fm - (state->dc_est >> 8);
+    uint8_t cur_sign = (metric > 0) ? 1u : 0u;
+
+    if (cur_sign != state->prev_sign) {
+        if (state->phase_q8 > half_sps_q8) {
+            state->phase_q8 += (sps_q8 - state->phase_q8) >> 1;
+        } else {
+            state->phase_q8 >>= 1;
+        }
+        state->prev_sign = cur_sign;
+    }
+
+    int32_t prev_phase = state->phase_q8;
+    state->phase_q8 += 256;
+    bool emit = prev_phase < half_sps_q8 && state->phase_q8 >= half_sps_q8;
+    if (emit) *out_bit = cur_sign;
+    while (state->phase_q8 >= sps_q8) {
+        state->phase_q8 -= sps_q8;
+    }
+    return emit;
+}
+
+static inline unsigned hotrc_dsss_extract_bits(const int8_t *iq, size_t n, uint8_t *out, unsigned max_bits) {
+    hotrc_dsss_extract_state_t state;
+    hotrc_dsss_extract_reset(&state);
     unsigned nb = 0;
-
     for (size_t k = 0; k < n && nb < max_bits; k++) {
-        int16_t raw_i = (int16_t)iq[2 * k];
-        int16_t raw_q = (int16_t)iq[2 * k + 1];
-
-        int16_t cur_i = (int16_t)((raw_i + i_hist) >> 1);
-        int16_t cur_q = (int16_t)((raw_q + q_hist) >> 1);
-        i_hist = raw_i;
-        q_hist = raw_q;
-
-        int32_t fm = (int32_t)prev_i * (int32_t)cur_q -
-                     (int32_t)prev_q * (int32_t)cur_i;
-        prev_i = cur_i;
-        prev_q = cur_q;
-
-        dc_est += ((fm << 8) - dc_est) >> 10;
-        int32_t metric = fm - (dc_est >> 8);
-        uint8_t cur_sign = (metric > 0) ? 1u : 0u;
-
-        if (cur_sign != prev_sign) {
-            if (phase_q8 > half_sps_q8) {
-                phase_q8 += (sps_q8 - phase_q8) >> 1;
-            } else {
-                phase_q8 >>= 1;
-            }
-            prev_sign = cur_sign;
-        }
-
-        int32_t prev_phase = phase_q8;
-        phase_q8 += 256;
-
-        if (prev_phase < half_sps_q8 && phase_q8 >= half_sps_q8) {
-            out[nb++] = cur_sign;
-        }
-        while (phase_q8 >= sps_q8) {
-            phase_q8 -= sps_q8;
+        uint8_t bit;
+        if (hotrc_dsss_extract_sample(&state, iq[2 * k], iq[2 * k + 1], &bit)) {
+            out[nb++] = bit;
         }
     }
     return nb;

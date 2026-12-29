@@ -1,0 +1,39 @@
+# Classic ESP32 / WROOM receive-only experiment.
+# UART0 is the only host transport; there is no native USB on this chip.
+CONFIG_IDF_TARGET="esp32"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESP_PHY_ENABLE_CERT_TEST=y
+CONFIG_ESP_PHY_DEBUG=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_FREERTOS_HZ=1000
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+# The classic dump sequence uses direct REG_* DPORT accesses.  In ESP-IDF 5.4
+# FREERTOS_UNICORE selects ESP_SYSTEM_SINGLE_CORE_MODE, which permits them.
+CONFIG_FREERTOS_UNICORE=y
+# CONFIG_PM_ENABLE is not set
+
+# Keep static data and task stacks below the RF aperture at 0x3ffe8000.
+# The linker guard in targets/esp32/sram_guard.ld enforces this limit.
+# CONFIG_ESP_WIFI_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_EXTRA_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_SLP_IRAM_OPT is not set
+# CONFIG_ESP_PHY_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_AMPDU_TX_ENABLED is not set
+# CONFIG_ESP_WIFI_AMPDU_RX_ENABLED is not set
+
+# Start conservatively on common WROOM USB-UART bridges.  After the link is
+# confirmed, BAUD 2000000 can be selected at runtime without reflashing.
+CONFIG_ESP_SDR_UART_ENABLED=y
+CONFIG_ESP_SDR_UART_BAUD=1000000
+CONFIG_ESP_SDR_UART_TX_PIN=1
+CONFIG_ESP_SDR_UART_RX_PIN=3
+
+# This firmware is RX-only and does not use a Wi-Fi network connection.
+# Keep unused network buffers small so the RF reservation remains linkable.
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=8
+CONFIG_LWIP_MAX_SOCKETS=4

@@ -221,6 +221,17 @@ us  = [1500, 1500, 1000, 1000, 1000, 1000, 1000, 1000]
 
 ---
 
+### Classic ESP32 WROOM snapshot experiment
+
+Classic ESP32 backend (`esp-sdr-main/main/targets/esp32/`) uses the same
+portable DSSS decoder and packed IQ10 adapter. Its longest snapshot is 16380
+pairs at 16 MS/s (about 1024 us), so it decodes the **832-bit payload without
+SyncWord** when the complete payload lies inside a snapshot. SyncWord is
+optional for CRC validation; a missing `sync=` field is not a failure. The
+backend remains burst/snapshot-based with gaps, not continuous capture. See
+[`ESP32_WROOM_EXPERIMENTS.md`](ESP32_WROOM_EXPERIMENTS.md) for wiring and the
+validation order. No classic-ESP32 hardware result is claimed by this document.
+
 ## 8. Что осталось проверить и доделать в железе
 
 - [ ] Прошить `esp32s3` с коммитом `3c4910c` и подтвердить живые `[CH]`-строки и соотношение `ok / crc_fail` в `[STAT]`.

@@ -13,6 +13,7 @@ import json
 import os
 import sys
 
+import re
 import numpy as np
 
 FS = 20_000_000.0
@@ -78,13 +79,22 @@ def crossing_width(fMHz, P, lo_search=2426.0, hi_search=2445.0):
         k += 1
     Ps = np.convolve(Pdb, np.ones(k) / k, mode="same")
     plate = (fMHz >= 2432) & (fMHz <= 2440)
-    thr = float(np.median(Ps[plate]) - 10.0)
+    lev = float(np.median(Ps[plate]))
     m = (fMHz >= lo_search) & (fMHz <= hi_search)
     idxs = np.where(m)[0]
-    pk_c = [i for i in idxs if 2432 <= fMHz[i] <= 2440]
-    if not pk_c:
-        return float("nan"), float("nan"), float("nan")
-    ipk = pk_c[int(np.argmax(Ps[pk_c]))]
+    _mid = [i for i in idxs if lo_search + 0.3 <= fMHz[i] <= hi_search - 0.3]
+    ipk_all = _mid[int(np.argmax(Ps[_mid]))] if _mid else idxs[int(np.argmax(Ps[idxs]))]
+    if Ps[ipk_all] > lev + 6.0:
+        # спектр не заполняет плато 2432-2440 (узкий пакет): порог от реального
+        # пика, иначе ширина вырождается в ширину всего окна поиска
+        thr = float(Ps[ipk_all] - 10.0)
+        ipk = ipk_all
+    else:
+        thr = lev - 10.0
+        pk_c = [i for i in idxs if 2432 <= fMHz[i] <= 2440]
+        if not pk_c:
+            return float("nan"), float("nan"), float("nan")
+        ipk = pk_c[int(np.argmax(Ps[pk_c]))]
     lo = ipk
     while lo - 1 >= idxs[0] and Ps[lo - 1] > thr:
         lo -= 1
@@ -128,6 +138,11 @@ def main():
         _i = argv.index("--out")
         outdir = argv[_i + 1]
         argv = argv[:_i] + argv[_i + 2:]
+    condition = None
+    if "--condition" in argv:
+        _i = argv.index("--condition")
+        condition = argv[_i + 1]
+        argv = argv[:_i] + argv[_i + 2:]
     inputs = [a for a in argv if not a.startswith("--")]
     if not inputs:
         for cand in ("new_baseline_2435_wide.part1.cs8.txt",
@@ -139,8 +154,13 @@ def main():
         print("Входные файлы не найдены. Укажите пути аргументами.", file=sys.stderr)
         return 2
     if outdir is None:
-        outdir = ("analysis/new_baseline_2435_wide_part1" if len(inputs) == 1
-                  else "analysis/new_baseline_2435_wide_full")
+        stem = os.path.basename(inputs[0])
+        for _suf in (".cs8.txt", ".cs8"):
+            if stem.endswith(_suf):
+                stem = stem[:-len(_suf)]
+                break
+        stem = re.sub(r"[._]part\d+$", "", stem)
+        outdir = f"analysis/{stem}_full" if len(inputs) > 1 else f"analysis/{stem}_part1"
     os.makedirs(outdir, exist_ok=True)
 
     parts = []
@@ -275,6 +295,7 @@ def main():
         "strongseg_center_ms": float((imax + 5) * nb / FS * 1000),
     }
     R["format"] = fmt
+    R["input"]["condition"] = condition
     del raw
 
     # ---------- шум / тихие участки ----------
@@ -721,7 +742,7 @@ def make_plots(outdir, z, fMHz, psd_med, psd_mean, psd_p95, S8, f8, t_frames,
         sel[f"A: сильный периодический ({_a1['start_ms']:.1f} мс)"] = (_a1["start_ms"] / 1000, _a1["end_ms"] / 1000)
     _b1 = next((e for e in events if e["class"] == "B_iso_wide"), None)
     if _b1:
-        sel[f"B: короткий широкий ({_b1['start_ms']:.1f} мс)"] = (_b1["start_ms"] / 1000, _b1["end_ms"] / 1000)
+        sel[f"B: короткий ({_b1['start_ms']:.1f} мс)"] = (_b1["start_ms"] / 1000, _b1["end_ms"] / 1000)
     _bt1 = next((e for e in events if e["class"] == "B_train"), None)
     if _bt1:
         _m = (_bt1["start_ms"] + _bt1["end_ms"]) / 2 / 1000
@@ -822,6 +843,26 @@ def write_report(outdir, R):
         for i, c in enumerate(_cls)) or "нет"
     iso_cen_txt = (f"{min(e['centroid_2427_2444_MHz'] for e in _iso):.2f}–"
                    f"{max(e['centroid_2427_2444_MHz'] for e in _iso):.2f}") if _iso else "—"
+    _b_all = [e for e in _ev_all if e["class"] in ("B_iso_wide", "B_train")]
+    _bw = [e["width10_MHz_inwindow"] for e in _b_all if np.isfinite(e["width10_MHz_inwindow"])]
+    _medw = float(np.median(_bw)) if _bw else float("nan")
+    _frac_narrow = float(np.mean([w <= 4.0 for w in _bw])) if _bw else 0.0
+    if _b_all and _frac_narrow >= 0.5:
+        b_shape_txt = (f"Спектры этих событий в данном захвате узкие: ширина по −10 дБ медианно {_medw:.2f} МГц внутри окна "
+                       f"(не плато до края окна, как у baseline-класса B): пакеты занимают разные подполосы окна, "
+                       f"центроиды по окну 2427–2444 МГц разбросаны {iso_cen_txt} МГц. График `05_class_spectra.png` показывает "
+                       f"профиль одного события-представителя класса B (стартовая метка в легенде), а не общий спектр всех пакетов; "
+                       f"по каждому событию — centroid/spec_lo10/spec_hi10 в `events.csv`.")
+    else:
+        b_shape_txt = ("Спектр каждого: плоское плато (±1 дБ) примерно от 2428.5 МГц как минимум до\n"
+                       "края окна 2445 МГц (верх отрезан окном/фильтром, см. `05_class_spectra.png`);\n"
+                       "нижний спад −20 дБ на 2426–2427.5 МГц. В спектрах B виден тот же провал\n"
+                       "2436.5–2437.0 МГц, что и у класса A, — общая частота ~2436.9 МГц у обоих\n"
+                       "классов (формально похоже на нуль центральной поднесущей широкополосного\n"
+                       "сигнала, но стандарт по этому признаку не идентифицируется). Т.е. в окне полоса \u226516.5 МГц, а полная\n"
+                       "ширина и верхний край из этого захвата не видны. Для одиночных центроид по\n"
+                       f"окну {iso_cen_txt} МГц смещён обрезкой верха, истинный центр по этому\n"
+                       "захвату не локализуется.")
     if cc:
         c_head = (f"{len(cc['events_ms'])} событий по "
                   f"{min(cc['durations_ms']):.2f}–{max(cc['durations_ms']):.2f} мс с пиком RMS "
@@ -857,11 +898,23 @@ def write_report(outdir, R):
     else:
         limit1_txt = (f"- Один файл, {R['input']['duration_s']:.2f} с. Периодичности длиннее окна "
                       f"не проверяются; остальные части того же захвата могут изменить картину повторов.")
+    _cond = R["input"].get("condition")
+    if _cond:
+        _cond_txt = f" Условия захвата (по сообщению пользователя): {_cond}."
+        _attr_txt = ("- Атрибуция событий конкретному излучателю по этому файлу не устанавливается: "
+                     "наблюдаемое может быть как сигналом включённого устройства, так и окружением; "
+                     "разделение требует парного сравнения с baseline-захватом и/или демодуляции.\n"
+                     "  Файл сам по себе ничего не доказывает и не опровергает про FHSS/BIND/PWM/S3.")
+    else:
+        _cond_txt = " Это baseline-захват (по сообщению пользователя: DS600 TX off, F-06A off, в эфире Wi-Fi шум)."
+        _attr_txt = ("- Baseline по условию: TX и приёмник выключены. Наблюдаемые события —\n"
+                     "  окружающие излучатели и/или приёмные артефакты окружения; приписывать их\n"
+                     "  DS600/F-06A нельзя. Файл ничего не доказывает и не опровергает про\n"
+                     "  FHSS/BIND/PWM/S3.")
     txt = f"""# Offline-анализ HackRF IQ: {title_suffix}
 
 > Только существующий файл. Новых захватов/UART/hardware не было и не требуется.
-> Это baseline-захват (по сообщению пользователя: DS600 TX off, F-06A off,
-> в эфире Wi-Fi шум). Настройки ниже — заявленные пользователем, из файла не
+>{_cond_txt} Настройки ниже — заявленные пользователем, из файла не
 > читаются (заголовка у файла нет): центр 2435 МГц, 20 MS/s, фильтр 20 МГц,
 > RF amp off, LNA 16 dB, VGA 20 dB. Никаких выводов о FHSS/BIND/PWM/S3 из
 > этого файла не делается (см. «Ограничения»).
@@ -957,17 +1010,9 @@ mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГ
 (`05_class_spectra.png`). {a_short_sentence}
 Идентичность модуляции/протокола по этому файлу не устанавливается.
 
-### Класс B — короткие широкие пакеты, спектр плоский и шире окна
+### Класс B — короткие пакеты (классификация по критериям раздела 2)
 Одиночные: {iso_txt}. Кластеры-поезда (зазоры ≤2 мс между соседними пакетами, не менее 4 событий): {clusters_txt}.
-Спектр каждого: плоское плато (±1 дБ) примерно от 2428.5 МГц как минимум до
-края окна 2445 МГц (верх отрезан окном/фильтром, см. `05_class_spectra.png`);
-нижний спад −20 дБ на 2426–2427.5 МГц. В спектрах B виден тот же провал
-2436.5–2437.0 МГц, что и у класса A, — общая частота ~2436.9 МГц у обоих
-классов (формально похоже на нуль центральной поднесущей широкополосного
-сигнала, но стандарт по этому признаку не идентифицируется). Т.е. в окне полоса ≥16.5 МГц, а полная
-ширина и верхний край из этого захвата не видны. Для одиночных центроид по
-окну {iso_cen_txt} МГц смещён обрезкой верха, истинный центр по этому
-захвату не локализуется.
+{b_shape_txt}
 
 ### Класс C — повторяющийся узкополосный компонент у нижнего края
 {c_head}, спектр которых на ~+31 дБ
@@ -977,7 +1022,7 @@ mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГ
 Старт-событий: {fmt_list(cc.get('events_ms',[]),1)} мс — интервалы нерегулярны
 ({cc.get('spacing_min_ms',0) or 0:.1f}–{cc.get('spacing_max_ms',0) or 0:.1f} мс, среднее {cc.get('spacing_mean_ms',0) or 0:.1f} мс). Формально та же видимая частота могла бы быть alias сигнала на
 {cc.get('peak_offset_MHz_strongest',0) and (2435+cc.get('peak_offset_MHz_strongest',0)+20):.3f} МГц за краем фильтра;
-вариант внутри полосы (offset около −8.92 МГц) для фильтра 20 МГц правдоподобнее, но по
+вариант внутри полосы (offset около {cc.get('peak_freq_MHz_median', 2435) - 2435:.2f} МГц) для фильтра 20 МГц правдоподобнее, но по
 этому захвату алиас не исключён. Более слабые события той же формы могут
 присутствовать в подпороговом скане ниже на уровне ~−26…−28 dBFS.{c_sub_txt}
 
@@ -1002,8 +1047,7 @@ mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГ
 
 - **2430–2445 МГц:** устойчивого эфирного сигнала нет — только белый шумовой
   пол, DC-спур 2435.000 и приёмный тон 2440.000. Всё остальное в этой области —
-  переходные всплески классов A/B выше (A: −10 дБ на {caa.get('lo10_MHz',0):.1f}/{caa.get('hi10_MHz',0):.1f} МГц; плато B от
-  ~2428.5 до края окна и выше). Наблюдаемых устойчивых несущих на условных
+  переходные всплески классов A/B выше (A: −10 дБ на {caa.get('lo10_MHz',0):.1f}/{caa.get('hi10_MHz',0):.1f} МГц; форма спектра B — см. раздел 4). Наблюдаемых устойчивых несущих на условных
   частотах 2431/2435/2441 в median-спектре нет.
 - **2455–2465 МГц:** **в этом захвате отсутствует.** Захват 2435±10 МГц покрывает
   2425–2445 МГц; 2455–2465 вне полосы фильтра и окна выборки. Ни подтвердить,
@@ -1037,15 +1081,12 @@ mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГ
   слабые сигналы у пола могли быть замаскированы квантованием.
 - Абсолютная точность частоты неизвестна (нет опорного сигнала в файле);
   относительные частоты/центроиды внутри файла точны до долей бина FFT.
-- Baseline по условию: TX и приёмник выключены. Наблюдаемые события —
-  окружающие излучатели и/или приёмные артефакты окружения; приписывать их
-  DS600/F-06A нельзя. Файл ничего не доказывает и не опровергает про
-  FHSS/BIND/PWM/S3.
+{_attr_txt}
 
 ## 9. Воспроизведение
 
 ```
-python3 tools/analyze_baseline_2435.py <input1.cs8> [input2.cs8 ...]
+python3 tools/analyze_baseline_2435.py [--out DIR] [--condition "условия захвата"] <input1.cs8> [input2.cs8 ...]
 ```
 Артефакты рядом с отчётом: `results.json`, `events.csv`,
 `01_psd.png` … `05_class_spectra.png`. Raw IQ в Git не копируется;

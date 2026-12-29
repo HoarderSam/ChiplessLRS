@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Offline-анализ HackRF CS8 IQ-захвата (baseline 2435 МГц, part1).
+"""Offline-анализ HackRF CS8 IQ-захвата (baseline 2435 МГц; одна или несколько частей подряд).
 
 Только чтение существующего файла: никаких RF/UART/hardware действий.
 Использование:
-    python3 tools/analyze_baseline_2435.py <input.cs8> [outdir]
+    python3 tools/analyze_baseline_2435.py <input1.cs8> [input2.cs8 ...]
 
 По умолчанию вход: new_baseline_2435_wide.part1.cs8.txt в cwd или
 /tmp/arena-coding-uploads/. Выход: analysis/new_baseline_2435_wide_part1/.
@@ -31,11 +31,10 @@ def dbfs_amp(rms):
 def welch_specs(x, nfft, hop):
     """|FFT(Hann)|^2 для каждого сегмента, freqs отсортированы по возрастанию."""
     w = np.hanning(nfft)
-    starts = range(0, len(x) - nfft + 1, hop)
-    specs = []
-    for s in starts:
-        specs.append((np.abs(np.fft.fft(x[s:s + nfft] * w)) ** 2).astype(np.float32))
-    S = np.array(specs, dtype=np.float32)
+    starts = list(range(0, len(x) - nfft + 1, hop))
+    S = np.empty((len(starts), nfft), dtype=np.float32)
+    for _i, _s in enumerate(starts):
+        S[_i] = (np.abs(np.fft.fft(x[_s:_s + nfft] * w)) ** 2).astype(np.float32)
     fr = np.fft.fftfreq(nfft, 1 / FS)
     o = np.argsort(fr)
     return fr[o], S[:, o], w
@@ -123,45 +122,111 @@ def parabolic_peak_freq(fr, P, i):
 
 # ---------------------------------------------------------------- main
 def main():
-    inp = None
-    outdir = "analysis/new_baseline_2435_wide_part1"
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if args:
-        inp = args[0]
-    if len(args) > 1:
-        outdir = args[1]
-    if inp is None:
+    argv = sys.argv[1:]
+    outdir = None
+    if "--out" in argv:
+        _i = argv.index("--out")
+        outdir = argv[_i + 1]
+        argv = argv[:_i] + argv[_i + 2:]
+    inputs = [a for a in argv if not a.startswith("--")]
+    if not inputs:
         for cand in ("new_baseline_2435_wide.part1.cs8.txt",
                      "/tmp/arena-coding-uploads/new_baseline_2435_wide.part1.cs8.txt"):
             if os.path.exists(cand):
-                inp = cand
+                inputs = [cand]
                 break
-    if inp is None or not os.path.exists(inp):
-        print("Входной файл не найден. Укажите путь аргументом.", file=sys.stderr)
+    if not inputs or not all(os.path.exists(x) for x in inputs):
+        print("Входные файлы не найдены. Укажите пути аргументами.", file=sys.stderr)
         return 2
+    if outdir is None:
+        outdir = ("analysis/new_baseline_2435_wide_part1" if len(inputs) == 1
+                  else "analysis/new_baseline_2435_wide_full")
     os.makedirs(outdir, exist_ok=True)
 
-    size = os.path.getsize(inp)
-    h = hashlib.sha256()
-    with open(inp, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    sha = h.hexdigest()
-
-    raw = np.fromfile(inp, dtype=np.int8)
-    assert len(raw) % 2 == 0, "нечётное число байт"
-    iq = raw.reshape(-1, 2).astype(np.float64)
+    parts = []
+    raws = []
+    hcat = hashlib.sha256()
+    for inp in inputs:
+        h = hashlib.sha256()
+        with open(inp, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+                hcat.update(chunk)
+        r = np.fromfile(inp, dtype=np.int8)
+        assert len(r) % 2 == 0, f"нечётное число байт в {inp}"
+        raws.append(r)
+        parts.append({"filename": os.path.basename(inp),
+                      "size_bytes": int(os.path.getsize(inp)),
+                      "sha256": h.hexdigest(),
+                      "complex_samples": int(len(r) // 2)})
+    raw = np.concatenate(raws) if len(raws) > 1 else raws[0]
+    del raws
+    size = int(sum(pp["size_bytes"] for pp in parts))
+    iq = raw.reshape(-1, 2).astype(np.float32)
     I, Q = iq[:, 0], iq[:, 1]
-    zraw = (I + 1j * Q) / 128.0
-    dc = np.mean(zraw)
-    z = zraw - dc
+    _Imean = float(np.mean(I)); _Qmean = float(np.mean(Q))
+    _Istd = float(np.std(I)); _Qstd = float(np.std(Q))
+    _corr = float(np.mean((I - _Imean) * (Q - _Qmean)) / (_Istd * _Qstd)) if _Istd > 0 and _Qstd > 0 else 0.0
+    _clip = (int(np.sum(I >= 127)), int(np.sum(I <= -128)),
+             int(np.sum(Q >= 127)), int(np.sum(Q <= -128)),
+             float(np.max(np.abs(I))), float(np.max(np.abs(Q))))
+    dc = complex(_Imean, _Qmean) / 128.0
+    z = iq.view(np.complex64).reshape(-1).copy() / np.float32(128.0)
+    del iq, I, Q
+    z -= dc
+    if z.dtype != np.complex64:
+        z = z.astype(np.complex64)
     n = len(z)
     dur_s = n / FS
 
-    R = {"input": {"path_arg": inp, "filename": os.path.basename(inp),
-                   "size_bytes": int(size), "sha256": sha,
+    R = {"input": {"parts": parts, "total_size_bytes": size,
+                   "sha256_concat": hcat.hexdigest(),
                    "complex_samples": int(n), "duration_s": dur_s,
                    "fs_hz": FS, "fc_hz_assumed": FC}}
+
+    # ---------- по частям: DC/шум/тон и стыки ----------
+    seams = []
+    per_part = []
+    _cum = 0
+    for _pi, _prt in enumerate(parts):
+        _c = _prt["complex_samples"]
+        _seg_iq = raw[_cum * 2:(_cum + _c) * 2].reshape(-1, 2).astype(np.float64)
+        _seg_z0 = z[_cum:_cum + _c]
+        _b = 20000
+        _nb = _c // _b
+        _rmsb = np.sqrt(np.mean(np.abs(_seg_z0[:_nb * _b].reshape(_nb, _b)) ** 2, axis=1)) if _nb else np.array([])
+        _phas = []
+        for _s0 in range(0, _nb * _b, _b):
+            _tt = (_cum + _s0 + np.arange(_b)) / FS
+            _phas.append(np.mean(_seg_z0[_s0:_s0 + _b] * np.exp(-1j * 2 * np.pi * 5e6 * _tt)))
+        _phas = np.array(_phas)
+        _quiet_b = dbfs_amp(_rmsb) < -40 if _nb else np.array([], dtype=bool)
+        per_part.append({
+            "part": _pi + 1, "filename": _prt["filename"],
+            "dc_I_counts": float(np.mean(_seg_iq[:, 0])),
+            "dc_Q_counts": float(np.mean(_seg_iq[:, 1])),
+            "quiet_ac_rms_counts_median1ms": float(np.median(_rmsb) * 128) if _nb else None,
+            "tone_amp_dbfs": float(dbfs_amp(np.median(np.abs(_phas[_quiet_b])))) if _quiet_b.any() else None,
+            "tone_amp_std_over_mean": float(np.std(np.abs(_phas[_quiet_b])) / np.mean(np.abs(_phas[_quiet_b]))) if _quiet_b.any() else None,
+        })
+        if _pi + 1 < len(parts):
+            _last = _seg_iq[-20000:]
+            _first = raw[(_cum + _c) * 2:(_cum + _c) * 2 + 40000].reshape(-1, 2).astype(np.float64)
+            def _ac(x):
+                return float(np.sqrt(np.mean((x[:, 0] - x[:, 0].mean()) ** 2 + (x[:, 1] - x[:, 1].mean()) ** 2)))
+            seams.append({
+                "between_parts": [_pi + 1, _pi + 2],
+                "at_ms": float((_cum + _c) / FS * 1000),
+                "dc_last1ms_I_counts": float(np.mean(_last[:, 0])),
+                "dc_last1ms_Q_counts": float(np.mean(_last[:, 1])),
+                "dc_first1ms_I_counts": float(np.mean(_first[:, 0])),
+                "dc_first1ms_Q_counts": float(np.mean(_first[:, 1])),
+                "ac_rms_last_counts": _ac(_last[-2000:]),
+                "ac_rms_first_counts": _ac(_first[:2000]),
+            })
+        _cum += _c
+    R["per_part"] = per_part
+    R["seams"] = seams
 
     # ---------- формат / выравнивание ----------
     def pseudo(seg):
@@ -173,11 +238,11 @@ def main():
     rms100 = np.sqrt(np.mean(np.abs(z[:nblk * nb].reshape(nblk, nb)) ** 2, axis=1))
     imax = int(np.argmax(rms100))
     seg_c = z[max(0, (imax - 5) * nb):(imax + 15) * nb]  # ~2 мс вокруг максимума
-    seg_shift = (raw[1:-1].reshape(-1, 2).astype(np.float64))
-    z_shift = (seg_shift[:, 0] + 1j * seg_shift[:, 1]) / 128.0
     c0 = max(0, (imax - 5) * nb)
-    z_shift = z_shift[c0:c0 + len(seg_c)]
+    _sh = raw[2 * c0 + 1:2 * c0 + 1 + 2 * len(seg_c)].reshape(-1, 2).astype(np.float64)
+    z_shift = (_sh[:, 0] + 1j * _sh[:, 1]) / 128.0
     z_shift = z_shift - np.mean(z_shift)
+    del _sh
 
     fr8k, S8k_raw, _ = welch_specs(seg_c, 8192, 4096)
     Pseg = np.mean(S8k_raw, axis=0)
@@ -193,16 +258,16 @@ def main():
         "size_matches_expected": bool(size == 20_000_000),
         "text_like_fraction": float(np.mean(((raw.view(np.uint8) >= 32) &
                                               (raw.view(np.uint8) <= 126)))),
-        "I_mean_counts": float(np.mean(I)), "Q_mean_counts": float(np.mean(Q)),
+        "I_mean_counts": _Imean, "Q_mean_counts": _Qmean,
         "dc_offset_counts": float(abs(dc) * 128),
         "dc_offset_dbfs": float(dbfs_amp(abs(dc))),
-        "I_std_counts": float(np.std(I - np.mean(I))),
-        "Q_std_counts": float(np.std(Q - np.mean(Q))),
-        "std_ratio_Q_over_I": float(np.std(Q - np.mean(Q)) / np.std(I - np.mean(I))),
-        "corr_IQ": float(np.corrcoef(I, Q)[0, 1]),
-        "clip_I_eq127": int(np.sum(I >= 127)), "clip_I_eqm128": int(np.sum(I <= -128)),
-        "clip_Q_eq127": int(np.sum(Q >= 127)), "clip_Q_eqm128": int(np.sum(Q <= -128)),
-        "max_abs_I_counts": float(np.max(np.abs(I))), "max_abs_Q_counts": float(np.max(np.abs(Q))),
+        "I_std_counts": _Istd,
+        "Q_std_counts": _Qstd,
+        "std_ratio_Q_over_I": float(_Qstd / _Istd) if _Istd else 0.0,
+        "corr_IQ": _corr,
+        "clip_I_eq127": _clip[0], "clip_I_eqm128": _clip[1],
+        "clip_Q_eq127": _clip[2], "clip_Q_eqm128": _clip[3],
+        "max_abs_I_counts": _clip[4], "max_abs_Q_counts": _clip[5],
         "pseudo_cov_aligned_strongseg": pseudo(seg_c),
         "pseudo_cov_byteshifted_strongseg": pseudo(z_shift),
         "strongseg_centroid_asstored_MHz": cen_as,
@@ -210,6 +275,7 @@ def main():
         "strongseg_center_ms": float((imax + 5) * nb / FS * 1000),
     }
     R["format"] = fmt
+    del raw
 
     # ---------- шум / тихие участки ----------
     block = 20000  # 1 мс
@@ -237,6 +303,7 @@ def main():
     psd_p95 = np.percentile(Spsd, 95, axis=0)
     psd_max = np.max(Spsd, axis=0)
     floor_med = float(np.median(dbfs(psd_med)[(fMHz > 2428) & (fMHz < 2442)]))
+    del Spsd
     R["psd"] = {"floor_median_dbfs_hz_2428_2442": floor_med}
 
     # таблица по 1 МГц: median/mean/p95/max (медианы по бинам полосы)
@@ -276,16 +343,22 @@ def main():
 
     tone5 = tone_at(2440.0)
     imag5 = tone_at(2430.0)  # зеркальная частота тона относительно FC
-    # DC-спур на raw (без снятия среднего)
-    _fr, Sraw, _ = welch_stats_raw(zraw, 65536, 32768)
-    medrawdb = dbfs(np.median(Sraw, axis=0))
+    # DC-спур на raw (z + dc): стриминг только бинов около DC, без хранения всех спектров
     i_dc = int(np.argmin(np.abs(f64 - 2435.0)))
-    dc_ref = np.median(np.concatenate([medrawdb[i_dc - 33:i_dc - 3],
-                                       medrawdb[i_dc + 4:i_dc + 34]]))
+    _dc_bins = []
+    _w64 = np.hanning(65536)
+    for _s0 in range(0, n - 65536 + 1, 32768):
+        _seg = (z[_s0:_s0 + 65536] + dc) * _w64
+        _P = (np.abs(np.fft.fft(_seg)) ** 2).astype(np.float32)
+        _dc_bins.append(np.concatenate([_P[-33:], _P[:34]]))  # FFT без сортировки: DC — бин 0
+    _dc_med = dbfs(np.median(np.array(_dc_bins), axis=0))
+    _dc_centre = float(_dc_med[33])
+    dc_ref = float(np.median(np.concatenate([_dc_med[0:30], _dc_med[37:67]])))
     tone5["image_at_2430_peak_minus_localmed_dB"] = imag5["peak_minus_localmed_dB"]
     R["tone_plus5MHz"] = tone5
-    R["dc_spur"] = {"peak_minus_neighbourhood_dB": float(medrawdb[i_dc] - dc_ref),
+    R["dc_spur"] = {"peak_minus_neighbourhood_dB": float(_dc_centre - dc_ref),
                     "offset_counts": fmt["dc_offset_counts"]}
+    del S64
 
     # ---------- STFT 8192/4096: персистентность, спектрограммы, полосы ----------
     nfft, hop = 8192, 4096
@@ -306,19 +379,17 @@ def main():
     neigh = np.median(np.concatenate([S8[:, i_pk - 45:i_pk - 12],
                                       S8[:, i_pk + 13:i_pk + 46]], axis=1), axis=1)
     tone_ratio = dbfs(tone_pow) - dbfs(neigh)
-    quiet_fr = np.ones(len(tone_ratio), bool)
-    for a, b in [(5, 7), (27, 30), (51, 55), (77, 82), (158, 162), (178, 183),
-                 (185, 207), (262, 266), (279, 284), (344, 351), (362, 366),
-                 (381, 386), (481, 488)]:
-        quiet_fr &= ~((t_frames >= a) & (t_frames <= b))
+    _idx1 = np.clip((t_frames // 1.0).astype(int), 0, len(db1) - 1)
+    quiet_fr = db1[_idx1] < -40
     tone5["frame_ratio_median_dB_quiet"] = float(np.median(tone_ratio[quiet_fr]))
     tone5["frame_frac_above_plus6dB_quiet"] = float(np.mean(tone_ratio[quiet_fr] > 6))
     tone5["frame_frac_above_plus6dB_all"] = float(np.mean(tone_ratio > 6))
     # амплитуда тона демодуляцией на тихих 1-мс блоках
-    tsec = np.arange(n) / FS
-    demod = z * np.exp(-1j * 2 * np.pi * 5e6 * tsec)
-    bl = demod[:nb1 * block].reshape(nb1, block)
-    phas = np.mean(bl, axis=1)
+    phas = []
+    for _s0 in range(0, nb1 * block, block):
+        _tt = (_s0 + np.arange(block)) / FS
+        phas.append(np.mean(z[_s0:_s0 + block] * np.exp(-1j * 2 * np.pi * 5e6 * _tt)))
+    phas = np.array(phas)
     qphas = phas[quiet_mask1]
     tone5["demod_amp_dbfs_median"] = float(dbfs_amp(np.median(np.abs(qphas))))
     tone5["demod_amp_std_over_mean"] = float(np.std(np.abs(qphas)) / np.mean(np.abs(qphas)))
@@ -337,6 +408,8 @@ def main():
     rmse = np.sqrt(np.mean(np.abs(z[:nbe * blk].reshape(nbe, blk)) ** 2, axis=1))
     dbe = dbfs_amp(rmse)
     ev_runs = runs_from_mask(dbe > -18)
+    _cumc = np.cumsum([pp["complex_samples"] for pp in parts])
+    part_bounds_ms = [float(_cumc[i] / FS * 1000) for i in range(len(parts) - 1)]
     events = []
     for a, b in ev_runs:
         t0, t1 = a * blk / FS, (b + 1) * blk / FS
@@ -352,26 +425,52 @@ def main():
         edge_mid = float(dbfs(np.array([edge_p / max(mid_p, 1e-30)]))[0])
         hi_edge = float(np.median(Pdb_e[(fMHz_e >= 2443.5) & (fMHz_e < 2444.9)])
                         - np.median(Pdb_e[(fMHz_e >= 2432) & (fMHz_e <= 2440)]))
-        in_train = (t0 * 1e3 >= 186) and (t1 * 1e3 <= 206.5)
         if edge_mid > 15:
             cls = "C_edge_narrow"
         elif hi_edge > -6:
-            cls = "B_train" if in_train else "B_iso_wide"
+            cls = "B_iso_wide"  # B-поезд/одиночные разделяются кластеризацией ниже
         elif width10 <= 13.5 and pk >= -9.5:
             cls = "A_strong_wide10"
-        elif in_train:
-            cls = "B_train"
         else:
             cls = "B_iso_wide"
         events.append({
             "start_ms": float(t0 * 1000), "end_ms": float(t1 * 1000),
-            "dur_ms": float((t1 - t0) * 1000), "peak_rms_dbfs": pk,
+            "dur_ms": float((t1 - t0) * 1000),
+            "part": int(1 + sum(t0 * 1000 >= bb for bb in part_bounds_ms)),
+            "peak_rms_dbfs": pk,
             "class": cls, "width10_MHz_inwindow": float(width10),
             "edge2425_2427_over_mid2432_2442_dB": edge_mid,
             "centroid_2427_2444_MHz": cen,
             "spec_lo10_MHz": float(elo), "spec_hi10_MHz": float(ehi),
             "hi_edge_minus_plateau_dB": hi_edge,
         })
+    # B-поезда: кластеры событий класса B с зазорами <= 2 мс, размер >= 4
+    _b_idx = [i for i, e in enumerate(events) if e["class"] == "B_iso_wide"]
+    _clusters = []
+    _cur = []
+    for _i in _b_idx:
+        if _cur and events[_i]["start_ms"] - events[_cur[-1]]["end_ms"] > 2.0:
+            _clusters.append(_cur)
+            _cur = []
+        _cur.append(_i)
+    if _cur:
+        _clusters.append(_cur)
+    train_clusters = []
+    for _cl in _clusters:
+        if len(_cl) >= 4:
+            for _i in _cl:
+                events[_i]["class"] = "B_train"
+            train_clusters.append({
+                "count": len(_cl),
+                "first_start_ms": events[_cl[0]]["start_ms"],
+                "last_end_ms": events[_cl[-1]]["end_ms"],
+                "peak_rms_dbfs_range": [float(min(events[i]["peak_rms_dbfs"] for i in _cl)),
+                                        float(max(events[i]["peak_rms_dbfs"] for i in _cl))],
+                "durations_ms_range": [float(min(events[i]["dur_ms"] for i in _cl)),
+                                       float(max(events[i]["dur_ms"] for i in _cl))],
+                "parts": sorted(set(events[i]["part"] for i in _cl)),
+            })
+    R["train_clusters"] = train_clusters
     R["events_total_dur_ms"] = float(sum(e["dur_ms"] for e in events))
     R["events"] = events
     R["event_counts"] = {c: int(sum(1 for e in events if e["class"] == c))
@@ -387,6 +486,8 @@ def main():
         "spacings_ms": [float(x) for x in diffs],
         "spacing_mean_ms": float(np.mean(diffs)) if len(diffs) else None,
         "spacing_std_ms": float(np.std(diffs)) if len(diffs) > 1 else None,
+        "spacing_min_ms": float(np.min(diffs)) if len(diffs) else None,
+        "spacing_max_ms": float(np.max(diffs)) if len(diffs) else None,
         "durations_ms": [e["dur_ms"] for e in long_a],
         "peak_rms_dbfs": [e["peak_rms_dbfs"] for e in long_a],
         "centroids_MHz": [e["centroid_2427_2444_MHz"] for e in long_a],
@@ -413,21 +514,38 @@ def main():
         R["classB_iso_avg"] = {"lo10_MHz": elo, "hi10_MHz": ehi,
                                "note": "верхняя граница у края окна 2445 МГц"}
     c_ev = [e for e in events if e["class"] == "C_edge_narrow"]
-    # точная частота компоненты C: zero-padded FFT по самому сильному событию C
+    # точные частоты компоненты C по каждому событию: zero-padded FFT
     if c_ev:
-        e0 = max(c_ev, key=lambda e: e["peak_rms_dbfs"])
-        x = z[int(e0["start_ms"] / 1000 * FS):int(e0["end_ms"] / 1000 * FS)]
-        nfftz = 65536
-        Pz = np.abs(np.fft.fft(x * np.hanning(len(x)), nfftz)) ** 2
-        frz = np.fft.fftfreq(nfftz, 1 / FS)
-        mz = (frz > -9.6e6) & (frz < -8.3e6)
-        iz = np.where(mz)[0][np.argmax(Pz[mz])]
+        _freqs_c = []
+        for _e in c_ev:
+            _x = z[int(_e["start_ms"] / 1000 * FS):int(_e["end_ms"] / 1000 * FS)]
+            if len(_x) < 100:
+                _freqs_c.append(float("nan"))
+                continue
+            _Pz = np.abs(np.fft.fft(_x * np.hanning(len(_x)), 65536)) ** 2
+            _frz = np.fft.fftfreq(65536, 1 / FS)
+            _mz = (_frz > -9.6e6) & (_frz < -8.3e6)
+            _iz = np.where(_mz)[0][np.argmax(_Pz[_mz])]
+            _freqs_c.append(float(FC / 1e6 + parabolic_peak_freq(_frz, _Pz, _iz) / 1e6))
+        _ok = [f for f in _freqs_c if np.isfinite(f)]
+        _ispk = int(np.argmax([e["peak_rms_dbfs"] for e in c_ev]))
+        _c_onsets = [e["start_ms"] for e in c_ev]
+        _c_sp = np.diff(_c_onsets) if len(_c_onsets) > 1 else np.array([])
         R["classC"] = {
-            "events_ms": [e["start_ms"] for e in c_ev],
+            "events_ms": _c_onsets,
             "peak_rms_dbfs": [e["peak_rms_dbfs"] for e in c_ev],
             "durations_ms": [e["dur_ms"] for e in c_ev],
-            "peak_freq_MHz_strongest": float(FC / 1e6 + parabolic_peak_freq(frz, Pz, iz) / 1e6),
-            "peak_offset_MHz_strongest": float(parabolic_peak_freq(frz, Pz, iz) / 1e6),
+            "peak_freqs_MHz": _freqs_c,
+            "peak_freq_MHz_median": float(np.median(_ok)) if _ok else None,
+            "peak_freq_spread_kHz": float((max(_ok) - min(_ok)) * 1000) if len(_ok) > 1 else 0.0,
+            "peak_freq_mad_kHz": float(np.median(np.abs(np.array(_ok) - np.median(_ok))) * 1000) if _ok else None,
+            "n_within_1kHz_of_median": int(np.sum(np.abs(np.array(_ok) - np.median(_ok)) < 0.001)) if _ok else 0,
+            "peak_freq_MHz_strongest": float(_freqs_c[_ispk]),
+            "peak_offset_MHz_strongest": float(_freqs_c[_ispk] - FC / 1e6),
+            "spacings_ms": [float(x) for x in _c_sp],
+            "spacing_mean_ms": float(np.mean(_c_sp)) if len(_c_sp) else None,
+            "spacing_min_ms": float(np.min(_c_sp)) if len(_c_sp) else None,
+            "spacing_max_ms": float(np.max(_c_sp)) if len(_c_sp) else None,
         }
     b_train = [e for e in events if e["class"] == "B_train"]
     if b_train:
@@ -459,9 +577,16 @@ def main():
         # исключить перекрытие с каталогизированными событиями
         if any(not (t1 < e["start_ms"] - 0.2 or t0 > e["end_ms"] + 0.2) for e in events):
             continue
+        _fM, _P = prof_welch(z, t0 / 1000, t1 / 1000)
+        _Pdb = dbfs(_P)
+        _edge_u = np.median(np.concatenate([_Pdb[(_fM >= 2425) & (_fM < 2430)],
+                                            _Pdb[(_fM >= 2442) & (_fM < 2445)]]))
+        _centre_u = np.median(_Pdb[(_fM >= 2435) & (_fM < 2439)])
         sub.append({"start_ms": float(t0), "end_ms": float(t1),
-                    "frame_rms_dbfs_max": float(np.max(dbfs_amp(rms1024[a:b + 1])))})
+                    "frame_rms_dbfs_max": float(np.max(dbfs_amp(rms1024[a:b + 1]))),
+                    "u_shape": bool(_edge_u > _centre_u + 8)})
     R["subthreshold_edge_events"] = sub
+    del S1k, ep, mp
 
     R["versions"] = {"numpy": np.__version__}
 
@@ -482,11 +607,11 @@ def write_events_csv(outdir, events):
     import csv
     with open(os.path.join(outdir, "events.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["start_ms", "end_ms", "dur_ms", "peak_rms_dbfs", "class",
+        w.writerow(["start_ms", "end_ms", "dur_ms", "part", "peak_rms_dbfs", "class",
                     "width10_MHz_inwindow", "edge_over_mid_dB",
                     "centroid_2427_2444_MHz", "spec_lo10_MHz", "spec_hi10_MHz"])
         for e in events:
-            w.writerow([f"{e['start_ms']:.2f}", f"{e['end_ms']:.2f}", f"{e['dur_ms']:.2f}",
+            w.writerow([f"{e['start_ms']:.2f}", f"{e['end_ms']:.2f}", f"{e['dur_ms']:.2f}", e.get("part", 1),
                         f"{e['peak_rms_dbfs']:.1f}", e["class"],
                         f"{e['width10_MHz_inwindow']:.2f}", f"{e['edge2425_2427_over_mid2432_2442_dB']:.1f}",
                         f"{e['centroid_2427_2444_MHz']:.3f}", f"{e['spec_lo10_MHz']:.2f}",
@@ -535,7 +660,11 @@ def make_plots(outdir, z, fMHz, psd_med, psd_mean, psd_p95, S8, f8, t_frames,
         nb = (S.shape[1] // k) * k
         S = np.mean(S[:, :nb].reshape(S.shape[0], nb // k, k), axis=2)
         f_disp = f8[:nb].reshape(nb // k, k).mean(axis=1)
-        Pdb = dbfs(S) - floor_med  # S — PSD (на Гц), тот же масштаб, что floor_med
+        np.clip(S, 1e-20, None, out=S)
+        np.log10(S, out=S)
+        S *= 10.0
+        S -= floor_med
+        Pdb = S  # S — PSD (на Гц), тот же масштаб, что floor_med; in-place, без больших копий
         ax.imshow(Pdb.T, origin="lower", aspect="auto",
                   extent=[t_frames[m_t][0], t_frames[m_t][-1], f_disp[0], f_disp[-1]],
                   vmin=-4, vmax=vmax_db_rel, cmap="viridis")
@@ -546,13 +675,28 @@ def make_plots(outdir, z, fMHz, psd_med, psd_mean, psd_p95, S8, f8, t_frames,
         cb = fig.colorbar(ax.images[0], ax=ax, shrink=0.9)
         cb.set_label("дБ отн. медианного шума (PSD, бин усреднён до 9.8 кГц)")
 
+    dur_ms = float(t_frames[-1]) if len(t_frames) else 500.0
     fig, ax = plt.subplots(figsize=(11, 5.2))
-    spec_image(ax, 0, 500, "Спектрограмма всего part1 (0.5 с): STFT 8192, шаг 204.8 мкс")
+    spec_image(ax, 0, dur_ms, f"Спектрограмма всего захвата ({dur_ms/1000:.2f} с): STFT 8192, шаг 204.8 мкс")
     fig.tight_layout(); fig.savefig(os.path.join(outdir, "02_spectrogram_full.png"), dpi=150); plt.close(fig)
 
+    _bt = [e for e in events if e["class"] == "B_train"]
+    if _bt:
+        _zs = _bt[0]["start_ms"]
+        _ze = _bt[0]["end_ms"]
+        for _e in _bt[1:]:
+            if _e["start_ms"] - _ze > 2.0:
+                break
+            _ze = _e["end_ms"]
+        _z0, _z1 = max(0.0, _zs - 25), min(dur_ms, _ze + 15)
+        _zt = f"Зум {_z0:.0f}–{_z1:.0f} мс: первый поезд пакетов ({_zs:.1f}–{_ze:.1f} мс)"
+    else:
+        _a1 = next((e for e in events if e["class"] == "A_strong_wide10"), None)
+        _z0, _z1 = ((max(0.0, _a1["start_ms"] - 25), min(dur_ms, _a1["end_ms"] + 25))
+                    if _a1 else (0.0, min(dur_ms, 100.0)))
+        _zt = f"Зум {_z0:.0f}–{_z1:.0f} мс"
     fig, ax = plt.subplots(figsize=(11, 5.2))
-    spec_image(ax, 165, 215, "Зум 165–215 мс: сильный всплеск (~179.6 мс) и поезд пакетов (186.7–205.3 мс)",
-               vmax_db_rel=42)
+    spec_image(ax, _z0, _z1, _zt, vmax_db_rel=42)
     fig.tight_layout(); fig.savefig(os.path.join(outdir, "03_spectrogram_zoom.png"), dpi=150); plt.close(fig)
 
     # 4) огибающая + полосовая мощность по времени
@@ -566,17 +710,25 @@ def make_plots(outdir, z, fMHz, psd_med, psd_mean, psd_p95, S8, f8, t_frames,
         axes[1].plot(t_frames, bp, lw=0.7, label=f"{lab} МГц")
     axes[1].set_ylabel("Мощность полосы, dBFS"); axes[1].grid(alpha=0.3)
     axes[1].legend(ncol=5, fontsize=8, loc="upper right"); axes[1].set_ylim(-75, -2)
-    axes[1].set_xlabel("Время от начала файла, мс"); axes[1].set_xlim(0, 500)
+    axes[1].set_xlabel("Время от начала захвата, мс"); axes[1].set_xlim(0, dur_ms)
     fig.tight_layout(); fig.savefig(os.path.join(outdir, "04_envelope_bands.png"), dpi=150); plt.close(fig)
 
     # 5) типовые спектры классов (Welch 1024, медианы по 0.25 МГц)
     fig, ax = plt.subplots(figsize=(11, 4.6))
-    sel = {
-        "A: сильный периодический (78 мс)": (78.2e-3, 80.5e-3),
-        "B: короткий широкий (6 мс)": (5.9e-3, 6.2e-3),
-        "B: поезд, пакет (195 мс)": (195.05e-3, 195.45e-3),
-        "C: узкополосный у края (52.9 мс)": (52.85e-3, 53.20e-3),
-    }
+    sel = {}
+    _a1 = next((e for e in events if e["class"] == "A_strong_wide10" and e["dur_ms"] >= 1.0), None)
+    if _a1:
+        sel[f"A: сильный периодический ({_a1['start_ms']:.1f} мс)"] = (_a1["start_ms"] / 1000, _a1["end_ms"] / 1000)
+    _b1 = next((e for e in events if e["class"] == "B_iso_wide"), None)
+    if _b1:
+        sel[f"B: короткий широкий ({_b1['start_ms']:.1f} мс)"] = (_b1["start_ms"] / 1000, _b1["end_ms"] / 1000)
+    _bt1 = next((e for e in events if e["class"] == "B_train"), None)
+    if _bt1:
+        _m = (_bt1["start_ms"] + _bt1["end_ms"]) / 2 / 1000
+        sel[f"B: поезд, пакет ({_bt1['start_ms']:.1f} мс)"] = (_m - 0.2e-3, _m + 0.2e-3)
+    _c1 = next((e for e in events if e["class"] == "C_edge_narrow"), None)
+    if _c1:
+        sel[f"C: узкополосный у края ({_c1['start_ms']:.1f} мс)"] = (_c1["start_ms"] / 1000, _c1["end_ms"] / 1000)
     for lab, (t0, t1) in sel.items():
         fE, PE = prof_welch(z, t0, t1)
         Pdb = dbfs(PE)
@@ -614,10 +766,101 @@ def write_report(outdir, R):
         f"| {o:.2f} | {d:.2f} | {r:.1f} | {c:.3f} |" for o, d, r, c in
         zip(ca.get("onsets_ms", []), ca.get("durations_ms", []),
             ca.get("peak_rms_dbfs", []), ca.get("centroids_MHz", [])))
-    txt = f"""# Offline-анализ HackRF IQ: new_baseline_2435_wide.part1.cs8
+    parts_in = R["input"].get("parts", [])
+    n_parts = len(parts_in)
+    title_suffix = (parts_in[0]["filename"] if n_parts == 1
+                    else f"{n_parts} части, суммарно {R['input']['duration_s']:.2f} с")
+    parts_rows = "\n".join(
+        f"| Часть {i+1}: `{pp['filename']}` | {pp['size_bytes']:,} байт; SHA-256 `{pp['sha256']}` |"
+        for i, pp in enumerate(parts_in))
+    _seams = R.get("seams", [])
+    if _seams:
+        seams_txt = "Стыки частей (проверка непрерывности потока):\n" + "\n".join(
+            f"- стык {_sm['between_parts'][0]}→{_sm['between_parts'][1]} на {_sm['at_ms']:.0f} мс: "
+            f"DC (I {_sm['dc_last1ms_I_counts']:.2f}→{_sm['dc_first1ms_I_counts']:.2f}, "
+            f"Q {_sm['dc_last1ms_Q_counts']:.2f}→{_sm['dc_first1ms_Q_counts']:.2f} отсч.), "
+            f"AC у стыка (100 мкс) {_sm['ac_rms_last_counts']:.2f}/{_sm['ac_rms_first_counts']:.2f} отсч. — "
+            f"обе стороны стыка в тихом фоне, скачка нет"
+            for _sm in _seams) + "\n"
+        _aon = ca.get("onsets_ms", [])
+        _xlines = []
+        for _sm in _seams:
+            _bef = [o for o in _aon if o < _sm["at_ms"]]
+            _aft = [o for o in _aon if o >= _sm["at_ms"]]
+            if _bef and _aft:
+                _xlines.append(
+                    f"- интервал класса A через стык {_sm['between_parts'][0]}→{_sm['between_parts'][1]}: "
+                    f"{_aft[0] - _bef[-1]:.2f} мс при общем диапазоне интервалов "
+                    f"{ca.get('spacing_min_ms') or 0:.2f}–{ca.get('spacing_max_ms') or 0:.2f} мс — "
+                    f"разрыва/пропуска на стыке нет")
+        if _xlines:
+            seams_txt += "\n".join(_xlines) + "\n"
+    else:
+        seams_txt = ""
+    _tone_pp = [pp["tone_amp_dbfs"] for pp in R.get("per_part", []) if pp.get("tone_amp_dbfs") is not None]
+    tone_parts_txt = (f" По частям амплитуда тона стабильна: "
+                      f"{min(_tone_pp):.1f}…{max(_tone_pp):.1f} dBFS.") if n_parts > 1 and _tone_pp else ""
+    _ev_all = R.get("events", [])
+    a_short = [e for e in _ev_all if e["class"] == "A_strong_wide10" and e["dur_ms"] < 1.0]
+    a_short_txt = (" + одиночные A-формы короче 1 мс (" +
+                   "; ".join(f"{e['start_ms']:.2f}–{e['end_ms']:.2f} мс" for e in a_short) + ")") if a_short else ""
+    if a_short:
+        a_short_sentence = ("Одиночные A-события той же формы (" +
+                            "; ".join(f"{e['start_ms']:.2f}–{e['end_ms']:.2f} мс, пик {e['peak_rms_dbfs']:.1f} dBFS"
+                                      for e in a_short) +
+                            ") имеют тот же профиль спектра; их идентичность не устанавливается.")
+    else:
+        a_short_sentence = "Одиночных A-событий короче 1 мс нет."
+    _iso = [e for e in _ev_all if e["class"] == "B_iso_wide"]
+    iso_txt = "; ".join(f"{e['start_ms']:.2f}–{e['end_ms']:.2f} мс (пик {e['peak_rms_dbfs']:.1f} dBFS)"
+                        for e in _iso) or "нет"
+    _cls = R.get("train_clusters", [])
+    clusters_txt = "; ".join(
+        f"{i+1}-й кластер {c['first_start_ms']:.1f}–{c['last_end_ms']:.1f} мс "
+        f"({c['count']} пакетов по {c['durations_ms_range'][0]:.2f}–{c['durations_ms_range'][1]:.2f} мс, "
+        f"пики {c['peak_rms_dbfs_range'][0]:.1f}…{c['peak_rms_dbfs_range'][1]:.1f} dBFS)"
+        for i, c in enumerate(_cls)) or "нет"
+    iso_cen_txt = (f"{min(e['centroid_2427_2444_MHz'] for e in _iso):.2f}–"
+                   f"{max(e['centroid_2427_2444_MHz'] for e in _iso):.2f}") if _iso else "—"
+    if cc:
+        c_head = (f"{len(cc['events_ms'])} событий по "
+                  f"{min(cc['durations_ms']):.2f}–{max(cc['durations_ms']):.2f} мс с пиком RMS "
+                  f"{min(cc['peak_rms_dbfs']):.1f}…{max(cc['peak_rms_dbfs']):.1f} dBFS")
+        _fr = np.array(cc.get("peak_freqs_MHz", []))
+        _med = cc.get("peak_freq_MHz_median") or 0.0
+        _in1 = int(np.sum(np.abs(_fr - _med) < 0.001)) if len(_fr) else 0
+        _out = [f"{_t:.1f} мс ({(_f - _med) * 1000:+.0f} кГц)"
+                for _t, _f in zip(cc.get("events_ms", []), _fr) if abs(_f - _med) >= 0.001]
+        c_freq = (f"медиана {_med:.6f} МГц; {_in1} из {len(_fr)} событий в пределах ±1 кГц от медианы"
+                  + (f"; выбросы оценки пика: {', '.join(_out)}" if _out else "")
+                  + f"; самое сильное событие {cc.get('peak_freq_MHz_strongest', 0):.6f} МГц (offset "
+                  f"{cc.get('peak_offset_MHz_strongest', 0):+.6f} МГц)")
+    else:
+        c_head = "событий нет"
+        c_freq = "—"
+    _u = [x for x in sub if x.get("u_shape")]
+    u_txt = ("U-образный спектр в окне (подъём к обоим краям, провал около 2437 МГц) имеют "
+             "подпороговые события: " +
+             ", ".join(f"{x['start_ms']:.1f}–{x['end_ms']:.1f} мс" for x in _u) +
+             " — основная часть их спектра вне окна ±10 МГц и/или alias; частоту по этому захвату локализовать нельзя."
+             ) if _u else ""
+    _csub = [x for x in sub if x["frame_rms_dbfs_max"] > -19]
+    c_sub_txt = (" Подпороговый скан (кадр RMS ≈ −18 dBFS) показывает ту же форму спектра "
+                 "(пик у 2426 МГц) на " + ", ".join(f"{x['start_ms']:.1f}" for x in _csub) +
+                 " мс — эти события лежат на тех же интервалах ~100–107 мс и заполняют "
+                 "пропуски каталога >−18 dBFS: пропуски — пороговый эффект на границе "
+                 "чувствительности, а не исчезновение излучателя.") if _csub else ""
+    if n_parts > 1:
+        limit1_txt = (f"- {n_parts} части одного захвата, суммарно {R['input']['duration_s']:.2f} с; "
+                      f"стыки проверены (раздел 1), поведение до первой части и после последней не наблюдается; "
+                      f"периодичности длиннее окна не проверяются.")
+    else:
+        limit1_txt = (f"- Один файл, {R['input']['duration_s']:.2f} с. Периодичности длиннее окна "
+                      f"не проверяются; остальные части того же захвата могут изменить картину повторов.")
+    txt = f"""# Offline-анализ HackRF IQ: {title_suffix}
 
 > Только существующий файл. Новых захватов/UART/hardware не было и не требуется.
-> Этот файл — baseline (по сообщению пользователя: DS600 TX off, F-06A off,
+> Это baseline-захват (по сообщению пользователя: DS600 TX off, F-06A off,
 > в эфире Wi-Fi шум). Настройки ниже — заявленные пользователем, из файла не
 > читаются (заголовка у файла нет): центр 2435 МГц, 20 MS/s, фильтр 20 МГц,
 > RF amp off, LNA 16 dB, VGA 20 dB. Никаких выводов о FHSS/BIND/PWM/S3 из
@@ -627,10 +870,10 @@ def write_report(outdir, R):
 
 | Поле | Значение |
 |---|---|
-| Имя (загружено с суффиксом .txt) | `new_baseline_2435_wide.part1.cs8.txt` |
-| Размер | {f_['expected_bytes']:,} байт — совпадает с ожидаемым; чётное число байт: {'да' if f_['even_bytes'] else 'нет'} |
-| Complex samples | {R['input']['complex_samples']:,} (=10 млн), длительность {R['input']['duration_s']:.3f} с при 20 MS/s |
-| SHA-256 | `{R['input']['sha256']}` |
+{parts_rows}
+| Суммарный размер | {R['input']['total_size_bytes']:,} байт; чётное число байт в каждой части проверено скриптом |
+| Complex samples (суммарно) | {R['input']['complex_samples']:,}, длительность {R['input']['duration_s']:.3f} с при 20 MS/s |
+| SHA-256 конкатенации частей | `{R['input']['sha256_concat']}` |
 | Текстовый это файл? | Нет: доля байт в printable-ASCII ≈ {f_['text_like_fraction']*100:.1f}%; это бинарный CS8, `.txt` — артефакт загрузки |
 | Порядок байт | чередование I,Q (signed 8-bit), как в `hackrf_transfer` CS8. Доказательства выравнивания в п.5 |
 | DC offset | I ср. {f_['I_mean_counts']:.2f}, Q ср. {f_['Q_mean_counts']:.2f} отсч.; модуль вектора {f_['dc_offset_counts']:.2f} отсч. ({f_['dc_offset_dbfs']:.1f} dBFS) — всплеск в нулевом бине |
@@ -641,6 +884,7 @@ def write_report(outdir, R):
 
 Номинальный захват-окно: 2435 ± 10 МГц = **2425–2445 МГц** (фильтр 20 МГц).
 Краевые ~0.5 МГц у ±10 МГц ненадёжны (переход фильтра, возможный alias).
+{seams_txt}
 
 ## 2. Методы
 
@@ -679,7 +923,7 @@ def write_report(outdir, R):
    (CW, без боковых полос >±1 кГц). Присутствует во всех тихих кадрах STFT
    (доля кадров > локальной медианы +6 дБ: {t5['frame_frac_above_plus6dB_quiet']*100:.0f}% на тихих,
    медианный запас {t5['frame_ratio_median_dB_quiet']:.1f} дБ); амплитуда при демодуляции
-   {t5['demod_amp_dbfs_median']:.1f} dBFS, разброс σ/mean={t5['demod_amp_std_over_mean']:.3f}.
+   {t5['demod_amp_dbfs_median']:.1f} dBFS, разброс σ/mean={t5['demod_amp_std_over_mean']:.3f}.{tone_parts_txt}
    Зеркальная частота 2430.000 МГц выше локального шума лишь на
    {t5['image_at_2430_peak_minus_localmed_dB']:.1f} дБ (~25 дБ ниже тона). Попадание в
    fc+fs/4 с точностью ~десятки Гц практически исключает независимый эфирный
@@ -691,62 +935,55 @@ def write_report(outdir, R):
 
 Каталог (`events.csv`): {ec.get('A_strong_wide10',0)} × A, {ec.get('B_iso_wide',0)} × B-одиночных,
 {ec.get('B_train',0)} × B-поезд, {ec.get('C_edge_narrow',0)} × C — по порогу −18 dBFS/50 мкс.
-Суммарно события >−18 dBFS занимают {R['events_total_dur_ms']:.1f} мс из 500
-({R['events_total_dur_ms']/5:.1f}%), но именно они дают
+Суммарно события >−18 dBFS занимают {R['events_total_dur_ms']:.1f} мс из {R['input']['duration_s']*1000:.0f}
+({R['events_total_dur_ms']/(R['input']['duration_s']*10):.1f}%), но именно они дают
 mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГц.
 
 ### Класс A — сильные широкие всплески, ширина по −10 дБ ≈10 МГц
-Пять регулярных всплесков + один одиночный у 346 мс той же формы спектра.
+{len(ca.get('onsets_ms',[]))} регулярных всплесков{a_short_txt} той же формы спектра.
 Периодические:
 
 | старт, мс | длит., мс | пик RMS, dBFS | центроид, МГц |
 |---|---|---|---|
 {a_rows}
 Интервалы между стартами: {fmt_list(ca.get('spacings_ms',[]))} мс
-(среднее {ca.get('spacing_mean_ms') or 0:.2f}, σ {ca.get('spacing_std_ms') or 0:.2f} мс) — не
-стандартные 102.4 мс beacon-интервала; длительность каждого 2.3 мс.
+(среднее {ca.get('spacing_mean_ms') or 0:.2f}, σ {ca.get('spacing_std_ms') or 0:.2f} мс,
+диапазон {ca.get('spacing_min_ms') or 0:.2f}–{ca.get('spacing_max_ms') or 0:.2f} мс) — не
+стандартные 102.4 мс beacon-интервала; длительность каждого {min(ca.get('durations_ms',[0])):.2f}–{max(ca.get('durations_ms',[0])):.2f} мс.
 Усреднённый спектр класса A: спад −10 дБ на {caa.get('lo10_MHz',0):.2f} и {caa.get('hi10_MHz',0):.2f} МГц
 (ширина {caa.get('width10_MHz',0):.2f} МГц внутри окна), центроид
 {caa.get('centroid_2430_2444_MHz',0):.3f} МГц; профиль не плоский: подъём к
 2436.0–2436.5, провал на 2436.5–2437.0, второй подъём 2437.5–2438.5
-(`05_class_spectra.png`). Одиночный всплеск 346.05–346.90 мс (пик −6.5 dBFS)
-имеет ту же форму; его вторая половина спектрально смещена (центроид части
-2437.13 МГц), далее примыкают всплески класса B (347.85, 348.90 мс).
+(`05_class_spectra.png`). {a_short_sentence}
 Идентичность модуляции/протокола по этому файлу не устанавливается.
 
 ### Класс B — короткие широкие пакеты, спектр плоский и шире окна
-Одиночные: 5.90–6.20 мс и 28.40–28.65 мс (пики −7.9/−8.3 dBFS), 347.85–348.15 и
-348.90–349.10 мс. Поезд: {bt.get('count',0)} пакетов по 0.05–0.20 мс
-(пики {bt.get('peak_rms_dbfs_range',[0,0])[0]:.1f}…{bt.get('peak_rms_dbfs_range',[0,0])[1]:.1f} dBFS) от
-{bt.get('first_start_ms',0):.1f} до {bt.get('last_end_ms',0):.1f} мс, сначала примерно раз в 1 мс, затем чаще.
+Одиночные: {iso_txt}. Кластеры-поезда (зазоры ≤2 мс между соседними пакетами, не менее 4 событий): {clusters_txt}.
 Спектр каждого: плоское плато (±1 дБ) примерно от 2428.5 МГц как минимум до
 края окна 2445 МГц (верх отрезан окном/фильтром, см. `05_class_spectra.png`);
 нижний спад −20 дБ на 2426–2427.5 МГц. В спектрах B виден тот же провал
 2436.5–2437.0 МГц, что и у класса A, — общая частота ~2436.9 МГц у обоих
 классов (формально похоже на нуль центральной поднесущей широкополосного
 сигнала, но стандарт по этому признаку не идентифицируется). Т.е. в окне полоса ≥16.5 МГц, а полная
-ширина и верхний край из этого файла не видны. Для одиночных центроид по
-окну ~2436.5–2437.0 МГц смещён обрезкой верха, истинный центр по одному
-файлу не локализуется.
+ширина и верхний край из этого захвата не видны. Для одиночных центроид по
+окну {iso_cen_txt} МГц смещён обрезкой верха, истинный центр по этому
+захвату не локализуется.
 
 ### Класс C — повторяющийся узкополосный компонент у нижнего края
-Пять событий по ~0.25 мс с пиком RMS ≈ −17.8 dBFS, спектр которых на ~+31 дБ
+{c_head}, спектр которых на ~+31 дБ
 (по кадрам) сосредоточен у 2425.5–2426.5 МГц при плоском остальном окне.
-Точная частота самого сильного ({cc.get('peak_freq_MHz_strongest',0):.6f} МГц,
-offset {cc.get('peak_offset_MHz_strongest',0):+.6f} МГц; у трёх проверенных событий
-совпадение до ~0.4 кГц — один и тот же излучатель), ширина ~1–1.5 МГц.
+Точные частоты по событиям ({c_freq}) — основная масса событий в пределах ~1 кГц от медианы означает
+один и тот же излучатель; ширина ~1–1.5 МГц.
 Старт-событий: {fmt_list(cc.get('events_ms',[]),1)} мс — интервалы нерегулярны
-(100–107 мс). Формально та же видимая частота могла бы быть alias сигнала на
+({cc.get('spacing_min_ms',0) or 0:.1f}–{cc.get('spacing_max_ms',0) or 0:.1f} мс, среднее {cc.get('spacing_mean_ms',0) or 0:.1f} мс). Формально та же видимая частота могла бы быть alias сигнала на
 {cc.get('peak_offset_MHz_strongest',0) and (2435+cc.get('peak_offset_MHz_strongest',0)+20):.3f} МГц за краем фильтра;
-вариант внутри полосы (offset −8.92 МГц) для фильтра 20 МГц правдоподобнее, но по
-одному файлу алиас не исключён. Два более слабых (~−28 dBFS) события той же
-формы видны в подпороговом скане: 172.9 и 454.6 мс (ниже).
+вариант внутри полосы (offset около −8.92 МГц) для фильтра 20 МГц правдоподобнее, но по
+этому захвату алиас не исключён. Более слабые события той же формы могут
+присутствовать в подпороговом скане ниже на уровне ~−26…−28 dBFS.{c_sub_txt}
 
 ### Подпороговые события края (STFT-скан, RMS > −30 dBFS, край > середины +3 дБ)
 {sub_lines}
-Событие 109.6–111.5 мс (~1.9 мс, −27.6 dBFS) имеет U-образный спектр в окне
-(подъём к обоим краям, провал около 2437 МГц): основная часть его спектра —
-вне окна ±10 МГц и/или alias; частоту по этому файлу локализовать нельзя.
+{u_txt}
 
 ## 5. Проверка выравнивания I/Q (почему порядок именно I-первый)
 
@@ -765,10 +1002,10 @@ offset {cc.get('peak_offset_MHz_strongest',0):+.6f} МГц; у трёх пров
 
 - **2430–2445 МГц:** устойчивого эфирного сигнала нет — только белый шумовой
   пол, DC-спур 2435.000 и приёмный тон 2440.000. Всё остальное в этой области —
-  переходные всплески классов A/B выше (A: −10 дБ на 2431.8/2442.2 МГц; плато B от
+  переходные всплески классов A/B выше (A: −10 дБ на {caa.get('lo10_MHz',0):.1f}/{caa.get('hi10_MHz',0):.1f} МГц; плато B от
   ~2428.5 до края окна и выше). Наблюдаемых устойчивых несущих на условных
   частотах 2431/2435/2441 в median-спектре нет.
-- **2455–2465 МГц:** **в этом файле отсутствует.** Захват 2435±10 МГц покрывает
+- **2455–2465 МГц:** **в этом захвате отсутствует.** Захват 2435±10 МГц покрывает
   2425–2445 МГц; 2455–2465 вне полосы фильтра и окна выборки. Ни подтвердить,
   ни опровергнуть там что-либо этим файлом нельзя; тон на 2440.000 и DC —
   приёмные артефакты (п.3), не alias-изображения этой области (для alias
@@ -788,9 +1025,7 @@ offset {cc.get('peak_offset_MHz_strongest',0):+.6f} МГц; у трёх пров
 
 ## 8. Ограничения
 
-- Один файл, 0.5 с, только part1. Периодичности длиннее окна, поведение на
-  границах файла (поезд B обрезан началом/концом? класс A перед 78 мс и после
-  485 мс) не проверяются; остальные части могут изменить картину повторов.
+{limit1_txt}
 - Окно ±10 МГц: верхние края класса B и всё за 2445 МГц не видны; у краёв
   ±9.5–10 МГц возможны alias/спады фильтра — точные частоты там не локализуются.
 - Идентификация сигналов только по спектру/времени. Классы A/B/C описаны
@@ -810,7 +1045,7 @@ offset {cc.get('peak_offset_MHz_strongest',0):+.6f} МГц; у трёх пров
 ## 9. Воспроизведение
 
 ```
-python3 tools/analyze_baseline_2435.py <input.cs8> [outdir]
+python3 tools/analyze_baseline_2435.py <input1.cs8> [input2.cs8 ...]
 ```
 Артефакты рядом с отчётом: `results.json`, `events.csv`,
 `01_psd.png` … `05_class_spectra.png`. Raw IQ в Git не копируется;

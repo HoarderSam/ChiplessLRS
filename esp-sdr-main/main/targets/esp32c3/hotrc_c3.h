@@ -25,6 +25,7 @@
 #define HOTRC_C3_FREQ_MHZ       2441
 #define HOTRC_C3_TDMA_WAKE_US  49750u
 #define HOTRC_C3_TDMA_RESET_US 75000u
+#define HOTRC_C3_DUPLICATE_WINDOW_US 10000u
 
 /* Packed-C3 IQ adapter for the portable DSP. It performs exactly the same
  * scaling, DC removal, FM discrimination and edge PLL as
@@ -86,9 +87,31 @@ static unsigned hotrc_c3_extract_bits(const uint32_t *iq, size_t n,
     return nb;
 }
 
+static bool hotrc_c3_same_payload(const hotrc_dsss_frame_t *a,
+                                  const hotrc_dsss_frame_t *b) {
+    if (a->crc_rx != b->crc_rx) return false;
+    for (unsigned ch = 0; ch < HOTRC_CHANNEL_COUNT; ch++) {
+        if (a->raw[ch] != b->raw[ch]) return false;
+    }
+    return true;
+}
+
+static bool hotrc_c3_is_duplicate(const hotrc_dsss_frame_t *last,
+                                  const hotrc_dsss_frame_t *cur,
+                                  int64_t last_air_us, int64_t cur_air_us) {
+    if (last_air_us <= 0) return false;
+    int64_t delta = (cur_air_us >= last_air_us)
+        ? cur_air_us - last_air_us : last_air_us - cur_air_us;
+    /* Live packets are about 59.75 ms apart. A shorter window rejects
+     * overlapping captures of the same packet without hiding normal repeats. */
+    return delta <= HOTRC_C3_DUPLICATE_WINDOW_US &&
+           hotrc_c3_same_payload(last, cur);
+}
+
 static void hotrc_c3_run(void) {
     uint32_t last_print_ms = 0;
     uint32_t pkt_count = 0;
+    uint32_t dup_count = 0;
     uint32_t crc_fail_count = 0;
     uint32_t cap_fail_count = 0;
     uint32_t cap_elapsed_max = 0;
@@ -96,6 +119,8 @@ static void hotrc_c3_run(void) {
     int16_t iq_peak = 0;
     uint32_t iq_mean = 0;
     int64_t last_pkt_us = 0;
+    hotrc_dsss_frame_t last_frame;
+    bool have_last_frame = false;
 
     /* The reserved C3 RF block contains 32768 words. The capture uses the
      * first 24000; its unused tail is scratch for the 1600-bit decoder buffer.
@@ -194,26 +219,35 @@ static void hotrc_c3_run(void) {
                      * on-air header position, not the later CPU decode time,
                      * for dt and TDMA tracking. */
                     int64_t frame_air_us = cap.start_us + (int64_t)frame.base_bit;
-                    long dt_ms = (last_pkt_us > 0)
-                        ? (long)((frame_air_us - last_pkt_us) / 1000LL) : 0L;
-                    last_pkt_us = frame_air_us;
-                    pkt_count++;
+                    bool duplicate = have_last_frame &&
+                        hotrc_c3_is_duplicate(&last_frame, &frame,
+                                              last_pkt_us, frame_air_us);
+                    if (duplicate) {
+                        dup_count++;
+                    } else {
+                        long dt_ms = (last_pkt_us > 0)
+                            ? (long)((frame_air_us - last_pkt_us) / 1000LL) : 0L;
+                        last_pkt_us = frame_air_us;
+                        last_frame = frame;
+                        have_last_frame = true;
+                        pkt_count++;
 
-                    char sync_str[16] = "";
-                    if (frame.has_sync) {
-                        snprintf(sync_str, sizeof(sync_str), " sync=%08lX",
-                                 (unsigned long)frame.sync_word);
+                        char sync_str[16] = "";
+                        if (frame.has_sync) {
+                            snprintf(sync_str, sizeof(sync_str), " sync=%08lX",
+                                     (unsigned long)frame.sync_word);
+                        }
+                        char chline[192];
+                        int cn = snprintf(chline, sizeof(chline),
+                                          "[CH] %dM dt=%ldms err=%u/%u%s CH1=%u CH2=%u CH3=%u CH4=%u CH5=%u CH6=%u\r\n",
+                                          HOTRC_C3_FREQ_MHZ, dt_ms,
+                                          (unsigned)frame.err_sum, (unsigned)frame.err_max,
+                                          sync_str,
+                                          (unsigned)frame.pwm_us[0], (unsigned)frame.pwm_us[1],
+                                          (unsigned)frame.pwm_us[2], (unsigned)frame.pwm_us[3],
+                                          (unsigned)frame.pwm_us[4], (unsigned)frame.pwm_us[5]);
+                        if (cn > 0) burst_serial_send(chline, (size_t)cn);
                     }
-                    char chline[192];
-                    int cn = snprintf(chline, sizeof(chline),
-                                      "[CH] %dM dt=%ldms err=%u/%u%s CH1=%u CH2=%u CH3=%u CH4=%u CH5=%u CH6=%u\r\n",
-                                      HOTRC_C3_FREQ_MHZ, dt_ms,
-                                      (unsigned)frame.err_sum, (unsigned)frame.err_max,
-                                      sync_str,
-                                      (unsigned)frame.pwm_us[0], (unsigned)frame.pwm_us[1],
-                                      (unsigned)frame.pwm_us[2], (unsigned)frame.pwm_us[3],
-                                      (unsigned)frame.pwm_us[4], (unsigned)frame.pwm_us[5]);
-                    if (cn > 0) burst_serial_send(chline, (size_t)cn);
                 }
             }
         }
@@ -222,11 +256,11 @@ static void hotrc_c3_run(void) {
             last_print_ms = now_ms;
             char line[192];
             int n = snprintf(line, sizeof(line),
-                             "[STAT] %dM IQ=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu cap_fail=%lu cap_us=%lu\r\n",
+                             "[STAT] %dM IQ=%lu pk=%d avg=%lu ok=%lu dup=%lu crc_fail=%lu cap_fail=%lu cap_us=%lu\r\n",
                              HOTRC_C3_FREQ_MHZ, (unsigned long)iq_ok_cnt, (int)iq_peak,
                              (unsigned long)iq_mean, (unsigned long)pkt_count,
-                             (unsigned long)crc_fail_count, (unsigned long)cap_fail_count,
-                             (unsigned long)cap_elapsed_max);
+                             (unsigned long)dup_count, (unsigned long)crc_fail_count,
+                             (unsigned long)cap_fail_count, (unsigned long)cap_elapsed_max);
             if (n > 0) burst_serial_send(line, (size_t)n);
             iq_peak = 0;
             iq_mean = 0;

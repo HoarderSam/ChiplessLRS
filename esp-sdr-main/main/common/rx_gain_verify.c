@@ -17,7 +17,11 @@ extern void rom_rx_gain_force(unsigned, unsigned);
 #define gain_set rom_rx_gain_force
 #elif CONFIG_IDF_TARGET_ESP32C3
 #define WIFI_GAINS 80u
-extern void force_rx_gain(unsigned, unsigned, unsigned);
+__attribute__((weak)) void force_rx_gain(unsigned manual, unsigned index, unsigned extra) {
+    (void)manual;
+    (void)index;
+    (void)extra;
+}
 static void gain_set(unsigned manual, unsigned index) {
     force_rx_gain(manual, index, 0);
 }

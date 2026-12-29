@@ -209,6 +209,14 @@ static void handle_command(char *line) {
         reply("ERR command\n");
 }
 
+#include "hotrc_rx.h"
+#include "hotrc_wifi_sdr_backend.h"
+#include "driver/gpio.h"
+
+#include "hotrc_c3.h"
+
+#include "hotrc_spec.h"
+
 void app_main(void) {
     esp_log_level_set("*", ESP_LOG_NONE);
     esp_err_t e = nvs_flash_init();
@@ -234,6 +242,6 @@ void app_main(void) {
     (void)usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
     ESP_ERROR_CHECK(usb_serial_jtag_driver_uninstall());
     burst_serial_init();
-    burst_serial_idle = elrs_autostart;
-    burst_serial_serve(handle_command);
+    hotrc_c3_run();
+    /* Spectrogram paused: hotrc_spec_run(); */
 }

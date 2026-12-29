@@ -26,3 +26,9 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
 # The ELRS receiver never idles while it runs and has its own watchdog.
 # CONFIG_ESP_TASK_WDT_INIT is not set
 # CONFIG_ESP_TASK_WDT_EN is not set
+
+# Trim WiFi/lwIP static BSS to stay under C3 RF dump guard (0x3fca0000) on IDF 5.4
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=8
+CONFIG_LWIP_MAX_SOCKETS=4

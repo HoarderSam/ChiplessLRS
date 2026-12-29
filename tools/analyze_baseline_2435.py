@@ -498,10 +498,41 @@ def main():
     R["event_counts"] = {c: int(sum(1 for e in events if e["class"] == c))
                          for c in sorted(set(e["class"] for e in events))}
 
-    # класс A: периодичность
+    # класс A: периодичность. Длинные A-формы могут идти вне регулярного ряда
+    # (добавочные всплески между периодическими): таблицу и статистику интервалов
+    # строим по самой длинной цепочке с шагом ~медианный в диапазоне 90-112 мс,
+    # остальные длинные A-формы перечисляем отдельно (extra_long_onsets_ms).
     a_ev = [e for e in events if e["class"] == "A_strong_wide10"]
     long_a = [e for e in a_ev if e["dur_ms"] >= 1.0]
-    a_onsets = [e["start_ms"] for e in long_a]
+    a_onsets_all = [e["start_ms"] for e in long_a]
+    def _periodic_chain(_on):
+        if len(_on) < 3:
+            return list(range(len(_on)))
+        _d = [float(_on[i + 1] - _on[i]) for i in range(len(_on) - 1)]
+        _cand = [x for x in _d if 90.0 <= x <= 112.0]
+        _step = float(np.median(_cand)) if _cand else float(np.median(_d))
+        _best = []
+        for _s in range(len(_on)):
+            _chain = [_s]; _used = {_s}; _cur = _on[_s]
+            while True:
+                _exp = _cur + _step; _bj = None; _bd = 3.5
+                for _j, _t in enumerate(_on):
+                    if _j in _used:
+                        continue
+                    _dd = abs(_t - _exp)
+                    if _dd < _bd:
+                        _bd = _dd; _bj = _j
+                if _bj is None:
+                    break
+                _chain.append(_bj); _used.add(_bj); _cur = _on[_bj]
+            if len(_chain) > len(_best):
+                _best = _chain
+        return _best if len(_best) >= 3 else list(range(len(_on)))
+    _chain_idx = _periodic_chain(a_onsets_all)
+    _chain_set = set(_chain_idx)
+    long_a_periodic = [long_a[i] for i in _chain_idx]
+    extra_long_a = [e for i, e in enumerate(long_a) if i not in _chain_set]
+    a_onsets = [e["start_ms"] for e in long_a_periodic]
     diffs = np.diff(a_onsets) if len(a_onsets) > 1 else []
     R["classA_long"] = {
         "onsets_ms": a_onsets,
@@ -510,9 +541,11 @@ def main():
         "spacing_std_ms": float(np.std(diffs)) if len(diffs) > 1 else None,
         "spacing_min_ms": float(np.min(diffs)) if len(diffs) else None,
         "spacing_max_ms": float(np.max(diffs)) if len(diffs) else None,
-        "durations_ms": [e["dur_ms"] for e in long_a],
-        "peak_rms_dbfs": [e["peak_rms_dbfs"] for e in long_a],
-        "centroids_MHz": [e["centroid_2427_2444_MHz"] for e in long_a],
+        "durations_ms": [e["dur_ms"] for e in long_a_periodic],
+        "peak_rms_dbfs": [e["peak_rms_dbfs"] for e in long_a_periodic],
+        "centroids_MHz": [e["centroid_2427_2444_MHz"] for e in long_a_periodic],
+        "extra_long_onsets_ms": [float(e["start_ms"]) for e in extra_long_a],
+        "n_long_total": int(len(long_a)),
     }
     # средний спектр класса A по всем его событиям (Welch 1024, усреднение)
     def avg_profile(ev_list, pad_ms=0.1):
@@ -851,6 +884,13 @@ def write_report(outdir, R):
                             ") имеют тот же профиль спектра; их идентичность не устанавливается.")
     else:
         a_short_sentence = "Одиночных A-событий короче 1 мс нет."
+    _a_extra = ca.get("extra_long_onsets_ms", []) if isinstance(ca, dict) else []
+    a_extra_txt = (" + добавочные длинные A-формы вне периодического ряда (старты " +
+                   ", ".join(f"{_x:.2f}" for _x in _a_extra) +
+                   " мс; в таблицу и интервалы не включены)") if _a_extra else ""
+    a_extra_sentence = ("Добавочные длинные A-формы вне периодического ряда: " +
+                        ", ".join(f"{_x:.2f}" for _x in _a_extra) +
+                        " мс — в таблицу периодического ряда и статистику интервалов не включены.") if _a_extra else ""
     _iso = [e for e in _ev_all if e["class"] == "B_iso_wide"]
     iso_txt = "; ".join(f"{e['start_ms']:.2f}–{e['end_ms']:.2f} мс (пик {e['peak_rms_dbfs']:.1f} dBFS)"
                         for e in _iso) or "нет"
@@ -1053,7 +1093,7 @@ def write_report(outdir, R):
 mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГц.
 
 ### Класс A — сильные широкие всплески, ширина по −10 дБ ≈10 МГц
-{len(ca.get('onsets_ms',[]))} регулярных всплесков{a_short_txt} той же формы спектра.
+{len(ca.get('onsets_ms',[]))} регулярных всплесков{a_short_txt}{a_extra_txt} той же формы спектра.
 Периодические:
 
 | старт, мс | длит., мс | пик RMS, dBFS | центроид, МГц |
@@ -1067,7 +1107,7 @@ mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГ
 (ширина {caa.get('width10_MHz',0):.2f} МГц внутри окна), центроид
 {caa.get('centroid_2430_2444_MHz',0):.3f} МГц; профиль не плоский: подъём к
 2436.0–2436.5, провал на 2436.5–2437.0, второй подъём 2437.5–2438.5
-(`05_class_spectra.png`). {a_short_sentence}
+(`05_class_spectra.png`). {a_short_sentence} {a_extra_sentence}
 Идентичность модуляции/протокола по этому файлу не устанавливается.
 
 ### Класс B — короткие пакеты (классификация по критериям раздела 2)

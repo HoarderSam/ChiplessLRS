@@ -111,8 +111,10 @@ HOTRC 5000
 ```
 
 `HOTRC` without a duration uses 5000 ms. The accepted range is 1–60000 ms.
-Send CR or LF while it is running to request an early stop; any host byte is
-treated as a stop request. `HOTRC?` prints the fixed diagnostic parameters.
+Send CR or LF while it is running to request an early stop. CRLF is treated
+as one terminator, so its LF half is not a second stop request. Any other
+host byte is treated as a stop request. `HOTRC?` prints the fixed diagnostic
+parameters.
 The previous LO is restored when the run ends.
 
 The diagnostic prints lines similar to:

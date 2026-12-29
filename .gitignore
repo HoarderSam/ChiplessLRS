@@ -1,3 +1,7 @@
+# Raw HackRF IQ captures (large; keep outside Git, verify by SHA-256 in reports)
+*.cs8
+*.cs8.txt
+
 # ESP-IDF build output
 esp-sdr-main/build/
 esp-sdr-main/sdkconfig

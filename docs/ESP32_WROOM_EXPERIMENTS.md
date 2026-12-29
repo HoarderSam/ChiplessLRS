@@ -17,11 +17,13 @@ It does **not** provide continuous IQ streaming. Each snapshot stops the dump
 engine, returns the SRAM aperture to the CPU, and is followed by a gap. No
 PWM output, BIND, FHSS, servo attachment or failsafe is enabled.
 
-The source port has not been built, flashed or validated on a classic ESP32 in
-this sandbox. No Linux ESP-IDF/Xtensa toolchain is installed, and the
-PlatformIO `espressif32` package installation failed with `HTTPClientError`.
-Host decoder tests are available and are described below; they do not replace
-the UART/RF hardware checks.
+No build or flash from this checkout has been performed in this sandbox. No
+Linux ESP-IDF/Xtensa toolchain is installed, and the PlatformIO `espressif32`
+package installation failed with `HTTPClientError`. The live COM69 result below
+is from firmware already running on the board; it does not establish that the
+checked-out source is the firmware that produced it. Host decoder tests are
+available and are described below; they do not replace the UART/RF hardware
+checks.
 
 ## Hardware to confirm before flashing
 
@@ -125,6 +127,34 @@ The diagnostic prints lines similar to:
 [STAT] 2441M IQ=... ok=... crc_fail=... cap_fail=... cap_us=...
 HOTRCEND stopped=... IQ=... ok=... crc_fail=... cap_fail=...
 ```
+
+### Live paired check on COM69 (2026-12-28)
+
+A paired off/on run was performed on the classic ESP32 firmware already
+running on COM69. Both phases used `FREQ 2441`, `LPF AUTO`, and
+`GAIN HARDWARE`; the before/after queries were identical:
+`GAIN HARDWARE -1 0 81 0` and `LPF -1 196 196`. Both CAP20 payloads were
+40,950 bytes and passed their UART CRC checks (`53aa9364` off and `d23fb195`
+on). These are separate snapshots, not the HOTRC snapshots in which the frame
+was found.
+
+With the external transmitter off, the bounded run ended with
+`IQ=965 ok=0 crc_fail=0 cap_fail=0` and no `[CH]` line. With it on, the run
+produced one payload-only frame:
+
+```text
+[CH] 2441M base=79 err=7/1 CH1=1505 CH2=1490 CH3=1000 CH4=1000 CH5=1000 CH6=1000
+HOTRCEND stopped=0 IQ=857 ok=1 crc_fail=0 cap_fail=0
+```
+
+This is one live CRC-valid portable-DSSS decode on that firmware, with the off
+control showing no decoded frame. It is not a measurement of continuous
+reception, frame period, FHSS, BIND, or hardware PWM output. The channel values
+are decoder diagnostics, not servo PWM measurements. The separate CAP20
+snapshots did not yield a frame in the fixed offline decoder; they are not the
+snapshots that produced the live `[CH]` line, so they neither independently
+reproduce nor contradict that observation. S3 remains a separate, unvalidated
+target.
 
 ### Why SyncWord is optional here
 

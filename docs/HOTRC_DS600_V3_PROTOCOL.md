@@ -409,32 +409,161 @@ SyncWord можно только при его полном попадании �
 ограниченными snapshot с паузами, а не непрерывным захватом. PWM, BIND, FHSS и servo attachment отключены.
 
 Live COM69 query подтвердил ответы classic firmware (`INFO`, `TRANSPORT?`,
-`LIMITS?`, `HOTRC?`), но не живой HotRC decode и не S3. Подробности и порядок
-проверки: [`ESP32_WROOM_EXPERIMENTS.md`](ESP32_WROOM_EXPERIMENTS.md).
+`LIMITS?`, `HOTRC?`). Последующий парный off/on run на этой же прошивке дал
+один CRC-валидный payload-only `[CH]` кадр при включённом передатчике и не дал
+кадра при выключенном; точные значения и ограничения описаны в
+[`ESP32_WROOM_EXPERIMENTS.md`](ESP32_WROOM_EXPERIMENTS.md). Это ограниченное
+подтверждение classic ESP32 DSSS decode, а не валидация S3, PWM, BIND/FHSS или
+происхождения прошивки из текущего checkout.
 
 ---
 
-## 8. Что остаётся проверить в железе
+## 8. Offline SPI re-analysis of the supplied logic captures
+
+Это повторный offline-анализ четырёх уже загруженных CSV, а не новый живой эксперимент.
+В этом разделе не выполнялись новое SPI-capture, PWM, BIND, FHSS, S3 build/flash
+или UART-запросы. Поздние HackRF baseline попытки не входят в этот offline-анализ
+и не являются живой валидацией FHSS или BIND.
+
+### 8.1 Framing and signal roles
+
+- Рабочее декодирование: **CH3 = SCK, CH2 = MOSI, CH1 = MISO, CH5 = SPI_SS**.
+  CH4 не следует использовать как SPI_SS: в обоих captures, где есть `B0`/`B2`
+  transactions, они находятся только при `CH4=0`. CH4 ведёт себя как
+  active-low PKT/FIFO flag (или сигнал, производный от него); точная физическая
+  идентификация контакта остаётся неподтверждённой. CH0 также не назначен.
+- MOSI/MISO sampling выполняется на **falling edge** CH3. При этом все transactions
+  имеют ожидаемую LT8910-структуру: 3-byte register access, 12-byte FIFO read
+  или 6-byte FIFO write (в BIND также 22-byte FIFO read). Rising-edge sampling
+  даёт сдвинутые MISO bytes и не используется.
+
+| Capture | Transactions | Matching expected shapes |
+|---|---:|---:|
+| `MOVE (2)` | 6202 | 6202 |
+| `BIND (2)` | 2545 | 2545 |
+| `MOVE` | 274 | 274 |
+| `powerON_noTx` | 244 | 244 |
+
+Каждый low interval CH5 — отдельный SPI_SS cycle. Low interval CH4 может
+содержать несколько таких cycles и **не должен использоваться как граница
+SPI transaction**.
+
+### 8.2 Register-48 status and FIFO reads
+
+Для `B0` read MISO layout — `status, register48-high, register48-low`.
+Status equals register48-high для **1181/1181** `MOVE (2)` и **561/561**
+`BIND (2)` reads.
+
+| Capture | B0 reads | CRC_ERROR clear | CRC_ERROR set |
+|---|---:|---:|---:|
+| `MOVE (2)` | 1181 | 1024 (`0x01`), все followed by `B2` | 157 (`0x81`), none followed by `B2` |
+| `BIND (2)` | 561 | 549 (`544×0x01`, `3×0x03`, `2×0x12`), все followed by `B2` | 12 (`7×0x81`, `5×0x92`), none followed by `B2` |
+
+Это подтверждает согласованность register-48 CRC_ERROR с наличием FIFO read,
+но **не является независимой CRC-validation payload**.
+
+- `MOVE (2)`: 1024 `B2` reads; все имеют length `0x0a`, type `0x80` и
+  padding `0` при unpacking как 6×11 bit. Есть 77 различных payload byte
+  strings, но это не 77 доказанных состояний пульта.
+- `BIND (2)`: 546 обычных 10-byte records, один complete 20-byte record и
+  два inconsistent/partial reads. Все 546 обычных records имеют один и тот же
+  payload `80 38 64 22 96 B0 84 25 2C 01`.
+- Неполные reads: в `t=2.733073375` length `0x59`, но присутствует только
+  20 payload bytes; в `t=2.787729937` length `0x14`, но присутствует только
+  10 payload bytes. Их нельзя использовать как complete protocol packets.
+
+### 8.3 FHSS table and cycle phase
+
+12-byte таблица hop, восстановленная из clean BIND record и независимо
+подтверждённая register-7 writes, имеет вид:
+
+```text
+H hex = 09 45 13 4f 1d 59 27 63 31 6d 3b 72
+H dec =  9 69 19 79 29 89 39 99 49 109 59 114
+```
+
+Условные частоты по `f=2402+channel`:
+`2411, 2471, 2421, 2481, 2431, 2491, 2441, 2501, 2451, 2511, 2461, 2516 MHz`.
+Это значения, полученные из регистров, а не измеренные несущие.
+
+RX register-7 writes (без TX writes) циклически совпадают с этой таблицей:
+
+| Capture / segment | Match | Starting phase |
+|---|---:|---|
+| `MOVE (2)` | 1949/1949 | `H[6]` (`0x27`, channel 39) |
+| `MOVE` | 137/137 | `H[10]` (`0x3b`, channel 59) |
+| `BIND (2)`, after `t=2.787968375` | 647/647 | `H[1]` (`0x45`, channel 69) |
+
+Начальные BIND channel-33 writes — отдельная фаза, не входящая в эти matches.
+Время зависит от capture: у `MOVE (2)` median same-position spacing около
+`59.72 ms`; у `MOVE` — около `60.1086 ms` на hop и `721.3025 ms` на 12-hop
+cycle. Эти два расписания нельзя обобщать друг на друга.
+`powerON_noTx` девять раз повторяет отдельную последовательность
+`4a 22 40 68 36 54 6d 8e 2c 04 5e 18` и не содержит FIFO reads;
+её таблица не заменяется на `H` без дополнительных данных.
+
+### 8.4 BIND record and SyncWord observations
+
+Перед hop-table phase есть 38 RX writes к регистру 7 со значением
+`0x00a1` (RX enable + канал `0x21`/33), от `t=0.674921875` до
+`t=2.740184375`. По формуле datasheet `f=2402+channel` это условный SPI-lead
+для **2435 MHz / `0x21`**, а не RF-измерение частоты и не доказательство для
+каждой BIND-фазы.
+
+Полная FIFO record в `t=2.739788437` имеет length `0x14` и следующие
+20 bytes после length:
+
+```text
+06 09 01 39 09 45 13 4f 1d 59 27 63 31 6d 3b 72 5a 14 64 32
+```
+
+Кандидатный field split — `06 | 09 01 39 | 12 hop bytes | 5a 14 64 32`.
+12 hop bytes точно равны `H`; смысл остальных полей и type byte остаётся
+неподтверждённым. Два inconsistent reads, listed above, исключены из этой
+интерпретации.
+
+Записи регистров 39/36 содержат оба numeric pair: `0x12345678` и `0xE4090139`.
+Поле `09 01 39` clean record совпадает с младшими 24 битами второго значения
+в порядке регистров; LSB-first передача `0xE4090139` дала бы историческую
+on-air byte sequence `39 01 09 E4`. Это согласованная интерпретация, а не
+over-air измерение. При этом последние sync-register writes перед clean record
+были `0x12345678`, поэтому provenance record и текущий SyncWord в этот момент
+остаются неурегулированными.
+
+---
+
+## 9. Что остаётся проверить в железе
 
 Все действия ниже требуют отдельного одобрения; текущий PR только с документацией
 не выполняет сборку, прошивку, изменение режимов передатчика, CAP16/CAP20 или
-UART-запросы к S3.
+UART-запросы к S3. Подготовленный план последующих HackRF команд:
+[`HOTRC_HACKRF_CAPTURE_PLAN.md`](HOTRC_HACKRF_CAPTURE_PLAN.md). Это план, а не
+результат живой валидации.
 
 - [ ] После отдельного одобрения собрать/прошить идентифицированную S3-прошивку
   и проверить живые `[CH]`/`[STAT]`. Пользователь сообщает, что старая прошивка
   на COM28 непрерывно логирует без поддержки команд, поэтому команды не отправлялись.
-- [ ] Выполнить одобренный захват **transmitter off/on** с валидным capture
-  header/CRC32, выводом `us`/каналов и сравнением с portable decoder. UART CRC
-  или размер payload сами по себе недостаточны.
+- [x] Classic ESP32 COM69: выполнить одобренный парный **transmitter off/on**
+  захват с валидным CAP20 header/CRC32 и bounded HOTRC. Получен один живой
+  payload-only `[CH]` кадр при on и ни одного при off; это ограниченное
+  подтверждение, а не полная RF-приёмка. UART CRC или размер payload сами по
+  себе недостаточны.
+- [ ] Для S3 выполнить отдельный одобренный **transmitter off/on** захват с
+  валидным capture header/CRC32, выводом `us`/каналов и сравнением с portable
+  decoder после отдельного одобрения работ с COM28.
 - [ ] Сохранить различие железных портов: **COM69 = classic ESP32**, **COM28 = S3
   T-Display**. Не использовать ответы COM69 как доказательство S3.
 - [ ] Подтвердить физические controls `CH4`/`CH5` и только затем выбрать шесть
   свободных GPIO для 50 Гц LEDC PWM + failsafe.
 - [ ] Проверить плавность servo, failsafe и реакцию на потерю link после
   отдельного одобрения действий с железом.
-- [ ] Установить таблицу FHSS, период кадров и формат BIND (`0x8A` — историческая
-  гипотеза) для DS600 V3/F-06A; не переносить выводы CT-8A/F-04A без новых данных.
-- [ ] Согласовать BIND `0x1D`/`0x21`, порядок байтов SyncWord и два формата каналов
-  в исходниках перед синхронизацией кода.
+- [ ] Подтвердить на RF таблицу FHSS `H = 09 45 13 4f 1d 59 27 63 31 6d 3b 72`,
+  период кадров и формат BIND для DS600 V3/F-06A. Offline SPI уже даёт cyclic
+  matches этой таблицы, но не устанавливает over-air schedule; не переносить
+  выводы CT-8A/F-04A без новых данных.
+- [ ] Согласовать BIND `0x1D`/`0x21`, порядок байтов SyncWord и форматы каналов
+  в исходниках перед синхронизацией кода. Начальная SPI-фаза условно поддерживает
+  `0x21`; RF-частота, timeline SyncWord и legacy 6×12-bit path ещё требуют
+  отдельной проверки.
 - [ ] Предложенный diagnostic `16 MS/s CAP16` не запускался; его результат не
   следует добавлять в документ как полученный.

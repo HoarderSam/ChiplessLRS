@@ -24,7 +24,7 @@
 #define HOTRC_C3_MIN_AVG          80u
 #define HOTRC_C3_FREQ_MHZ       2441
 #define HOTRC_C3_TDMA_WAKE_US  49750u
-#define HOTRC_C3_TDMA_RESET_US 75000u
+#define HOTRC_C3_TDMA_RESET_US 250000u
 #define HOTRC_C3_DUPLICATE_WINDOW_US 10000u
 
 /* Packed-C3 IQ adapter for the portable DSP. It performs exactly the same
@@ -118,7 +118,9 @@ static void hotrc_c3_run(void) {
     uint32_t iq_ok_cnt = 0;
     int16_t iq_peak = 0;
     uint32_t iq_mean = 0;
-    int64_t last_pkt_us = 0;
+    int64_t last_pkt_us = 0;       /* TDMA reference; may be reset */
+    int64_t last_valid_air_us = 0; /* last unique frame for dt */
+    int64_t last_seen_air_us = 0;  /* duplicate history; never reset by TDMA */
     hotrc_dsss_frame_t last_frame;
     bool have_last_frame = false;
 
@@ -221,15 +223,26 @@ static void hotrc_c3_run(void) {
                     int64_t frame_air_us = cap.start_us + (int64_t)frame.base_bit;
                     bool duplicate = have_last_frame &&
                         hotrc_c3_is_duplicate(&last_frame, &frame,
-                                              last_pkt_us, frame_air_us);
+                                              last_seen_air_us, frame_air_us);
+
+                    /* Keep duplicate history independent of TDMA resets. */
+                    last_frame = frame;
+                    last_seen_air_us = frame_air_us;
+                    have_last_frame = true;
+
                     if (duplicate) {
                         dup_count++;
                     } else {
-                        long dt_ms = (last_pkt_us > 0)
-                            ? (long)((frame_air_us - last_pkt_us) / 1000LL) : 0L;
-                        last_pkt_us = frame_air_us;
-                        last_frame = frame;
-                        have_last_frame = true;
+                        long dt_ms = 0;
+                        if (last_valid_air_us > 0 && frame_air_us >= last_valid_air_us) {
+                            dt_ms = (long)((frame_air_us - last_valid_air_us) / 1000LL);
+                        }
+                        if (last_valid_air_us == 0 || frame_air_us > last_valid_air_us) {
+                            last_valid_air_us = frame_air_us;
+                        }
+                        if (last_pkt_us == 0 || frame_air_us >= last_pkt_us) {
+                            last_pkt_us = frame_air_us;
+                        }
                         pkt_count++;
 
                         char sync_str[16] = "";

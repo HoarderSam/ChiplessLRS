@@ -24,8 +24,65 @@
 #define HOTRC_C3_MIN_AVG          80u
 #define HOTRC_C3_FREQ_MHZ       2441
 
-static int8_t  hotrc_c3_pp_buf[HOTRC_C3_BURST_N * 2];
-static uint8_t hotrc_c3_bits[HOTRC_C3_MAX_BITS];
+/* Packed-C3 IQ adapter for the portable DSP. It performs exactly the same
+ * scaling, DC removal, FM discrimination and edge PLL as
+ * hotrc_dsss_extract_bits(), but reads the 10-bit I/Q words directly from the
+ * RF dump. This avoids a 48 KB int8 copy in BSS. */
+static unsigned hotrc_c3_extract_bits(const uint32_t *iq, size_t n,
+                                      int16_t dc_i, int16_t dc_q,
+                                      uint8_t *out, unsigned max_bits) {
+    const int32_t sps_q8 = 4096;
+    const int32_t half_sps_q8 = 2048;
+    int16_t i_hist = 0, q_hist = 0;
+    int16_t prev_i = 0, prev_q = 0;
+    int32_t dc_est = 0;
+    int32_t phase_q8 = 0;
+    uint8_t prev_sign = 0;
+    unsigned nb = 0;
+
+    for (size_t k = 0; k < n && nb < max_bits; k++) {
+        uint32_t w = iq[k];
+        int16_t raw_i = (int16_t)((w & 0x3FFu) << 6) >> 6;
+        int16_t raw_q = (int16_t)(((w >> 10) & 0x3FFu) << 6) >> 6;
+        int16_t si = (int16_t)(raw_i - dc_i);
+        int16_t sq = (int16_t)(raw_q - dc_q);
+        int16_t oi = si >> 2;
+        int16_t oq = sq >> 2;
+        if (oi > 127) oi = 127; else if (oi < -128) oi = -128;
+        if (oq > 127) oq = 127; else if (oq < -128) oq = -128;
+
+        int16_t cur_i = (int16_t)((oi + i_hist) >> 1);
+        int16_t cur_q = (int16_t)((oq + q_hist) >> 1);
+        i_hist = oi;
+        q_hist = oq;
+
+        int32_t fm = (int32_t)prev_i * (int32_t)cur_q -
+                     (int32_t)prev_q * (int32_t)cur_i;
+        prev_i = cur_i;
+        prev_q = cur_q;
+
+        dc_est += ((fm << 8) - dc_est) >> 10;
+        int32_t metric = fm - (dc_est >> 8);
+        uint8_t cur_sign = (metric > 0) ? 1u : 0u;
+
+        if (cur_sign != prev_sign) {
+            if (phase_q8 > half_sps_q8) {
+                phase_q8 += (sps_q8 - phase_q8) >> 1;
+            } else {
+                phase_q8 >>= 1;
+            }
+            prev_sign = cur_sign;
+        }
+
+        int32_t prev_phase = phase_q8;
+        phase_q8 += 256;
+        if (prev_phase < half_sps_q8 && phase_q8 >= half_sps_q8) {
+            out[nb++] = cur_sign;
+        }
+        while (phase_q8 >= sps_q8) phase_q8 -= sps_q8;
+    }
+    return nb;
+}
 
 static void hotrc_c3_run(void) {
     uint32_t last_print_ms = 0;
@@ -35,6 +92,11 @@ static void hotrc_c3_run(void) {
     int16_t iq_peak = 0;
     uint32_t iq_mean = 0;
     int64_t last_pkt_us = 0;
+
+    /* The reserved C3 RF block contains 32768 words. The capture uses the
+     * first 24000; its unused tail is scratch for the 1600-bit decoder buffer.
+     * Keeping this buffer out of BSS is required by sram_guard.ld. */
+    uint8_t *bits = (uint8_t *)(CAPTURE_IQ + HOTRC_C3_BURST_N);
 
     /* app_main() prepares the default channel first. Re-prepare after moving
      * to the known HotRC channel so the LO and gain are actually configured
@@ -63,7 +125,7 @@ static void hotrc_c3_run(void) {
             int32_t sum_i = 0, sum_q = 0;
             unsigned cnt = 0;
 
-            /* Fast DC estimate; the full buffer is converted below. */
+            /* Fast DC estimate; packed samples are demodulated below. */
             for (unsigned j = 0; j < n; j += 16) {
                 uint32_t w = CAPTURE_IQ[j];
                 int16_t si = (int16_t)((w & 0x3FFu) << 6) >> 6;
@@ -87,12 +149,6 @@ static void hotrc_c3_run(void) {
                 if (aq > pk) pk = aq;
                 sum_abs += (uint32_t)(ai + aq);
 
-                int16_t oi = si >> 2;
-                int16_t oq = sq >> 2;
-                if (oi > 127) oi = 127; else if (oi < -128) oi = -128;
-                if (oq > 127) oq = 127; else if (oq < -128) oq = -128;
-                hotrc_c3_pp_buf[2 * j] = (int8_t)oi;
-                hotrc_c3_pp_buf[2 * j + 1] = (int8_t)oq;
             }
             iq_peak = pk;
             uint32_t mean = sum_abs / (n * 2u);
@@ -102,11 +158,10 @@ static void hotrc_c3_run(void) {
             /* Avoid spending the single CPU core on pure noise. The threshold
              * is intentionally low; it can be tuned from [STAT] avg values. */
             if (mean >= HOTRC_C3_MIN_AVG) {
-                unsigned nbits = hotrc_dsss_extract_bits(hotrc_c3_pp_buf, n,
-                                                          hotrc_c3_bits,
-                                                          HOTRC_C3_MAX_BITS);
+                unsigned nbits = hotrc_c3_extract_bits(CAPTURE_IQ, n, dc_i, dc_q,
+                                                        bits, HOTRC_C3_MAX_BITS);
                 hotrc_dsss_frame_t frame;
-                if (hotrc_dsss_find_frame(hotrc_c3_bits, nbits, &frame,
+                if (hotrc_dsss_find_frame(bits, nbits, &frame,
                                           &crc_fail_count)) {
                     int64_t frame_us = esp_timer_get_time();
                     long dt_ms = (last_pkt_us > 0)

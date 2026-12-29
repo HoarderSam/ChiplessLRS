@@ -1,0 +1,985 @@
+{
+ "input": {
+  "path_arg": "/tmp/arena-coding-uploads/new_baseline_2435_wide.part1.cs8.txt",
+  "filename": "new_baseline_2435_wide.part1.cs8.txt",
+  "size_bytes": 20000000,
+  "sha256": "ccb32e747a6a7b76f13d7877b854196b0c4832eeca60938236b5b387ef8ae0a6",
+  "complex_samples": 10000000,
+  "duration_s": 0.5,
+  "fs_hz": 20000000.0,
+  "fc_hz_assumed": 2435000000.0
+ },
+ "format": {
+  "even_bytes": true,
+  "expected_bytes": 20000000,
+  "size_matches_expected": true,
+  "text_like_fraction": 0.006583,
+  "I_mean_counts": -1.7586109,
+  "Q_mean_counts": 4.2241774,
+  "dc_offset_counts": 4.5756296839090425,
+  "dc_offset_dbfs": -28.93518201756703,
+  "I_std_counts": 6.538645211540476,
+  "Q_std_counts": 6.537183682085829,
+  "std_ratio_Q_over_I": 0.9997764782447491,
+  "corr_IQ": 0.006222559849609663,
+  "clip_I_eq127": 0,
+  "clip_I_eqm128": 1,
+  "clip_Q_eq127": 1,
+  "clip_Q_eqm128": 0,
+  "max_abs_I_counts": 128.0,
+  "max_abs_Q_counts": 127.0,
+  "pseudo_cov_aligned_strongseg": 0.02681122164543207,
+  "pseudo_cov_byteshifted_strongseg": 0.4005463320375092,
+  "strongseg_centroid_asstored_MHz": 2436.972587862869,
+  "strongseg_centroid_mirrored_MHz": 2433.027412137131,
+  "strongseg_center_ms": 346.7
+ },
+ "levels": {
+  "overall_rms_dbfs": -22.82511471737497,
+  "rms_1ms_median_dbfs": -45.90863125319066,
+  "rms_1ms_p95_dbfs": -18.421766845216872,
+  "rms_1ms_max_dbfs": -6.792533856466565,
+  "frac_1ms_above_minus20": 0.062,
+  "quiet_ac_rms_counts": 0.6492970825416196,
+  "quiet_ac_rms_dbfs": -45.89533036334523,
+  "quiet_frac_1ms_blocks": 0.892
+ },
+ "psd": {
+  "floor_median_dbfs_hz_2428_2442": -120.51664619970289
+ },
+ "bands_1MHz": [
+  {
+   "f_lo_MHz": 2425.0,
+   "f_hi_MHz": 2426.0,
+   "median_minus_floor_dB": 1.519470531145899,
+   "mean_minus_floor_dB": 14.590620169857416,
+   "p95_minus_floor_dB": 12.34632431437548,
+   "max_minus_floor_dB": 51.010298598972184,
+   "median_peak_MHz": 2425.02197265625,
+   "median_peak_minus_floor_dB": 2.1732365139017986
+  },
+  {
+   "f_lo_MHz": 2426.0,
+   "f_hi_MHz": 2427.0,
+   "median_minus_floor_dB": 1.1138466128707734,
+   "mean_minus_floor_dB": 8.571550027241315,
+   "p95_minus_floor_dB": 8.23770875361113,
+   "max_minus_floor_dB": 51.86385237993909,
+   "median_peak_MHz": 2426.666259765625,
+   "median_peak_minus_floor_dB": 1.899507856559822
+  },
+  {
+   "f_lo_MHz": 2427.0,
+   "f_hi_MHz": 2428.0,
+   "median_minus_floor_dB": 0.663778472951293,
+   "mean_minus_floor_dB": 4.1773972484973285,
+   "p95_minus_floor_dB": 7.591715269750225,
+   "max_minus_floor_dB": 34.234717918180095,
+   "median_peak_MHz": 2427.02880859375,
+   "median_peak_minus_floor_dB": 1.2221923329963005
+  },
+  {
+   "f_lo_MHz": 2428.0,
+   "f_hi_MHz": 2429.0,
+   "median_minus_floor_dB": 0.45217647099032376,
+   "mean_minus_floor_dB": 11.860105693023328,
+   "p95_minus_floor_dB": 10.357324165035223,
+   "max_minus_floor_dB": 44.32193075373365,
+   "median_peak_MHz": 2428.333740234375,
+   "median_peak_minus_floor_dB": 1.7208024845533032
+  },
+  {
+   "f_lo_MHz": 2429.0,
+   "f_hi_MHz": 2430.0,
+   "median_minus_floor_dB": 0.2591362541298423,
+   "mean_minus_floor_dB": 15.761188122798856,
+   "p95_minus_floor_dB": 18.458836610442475,
+   "max_minus_floor_dB": 47.535482235672575,
+   "median_peak_MHz": 2429.827880859375,
+   "median_peak_minus_floor_dB": 0.8565869152200349
+  },
+  {
+   "f_lo_MHz": 2430.0,
+   "f_hi_MHz": 2431.0,
+   "median_minus_floor_dB": 0.04115185939356536,
+   "mean_minus_floor_dB": 18.110352468034378,
+   "p95_minus_floor_dB": 21.76268032431885,
+   "max_minus_floor_dB": 47.73243125895763,
+   "median_peak_MHz": 2430.419921875,
+   "median_peak_minus_floor_dB": 0.7534037892037304
+  },
+  {
+   "f_lo_MHz": 2431.0,
+   "f_hi_MHz": 2432.0,
+   "median_minus_floor_dB": -0.0708925764924544,
+   "mean_minus_floor_dB": 19.19580518322708,
+   "p95_minus_floor_dB": 22.55649752194573,
+   "max_minus_floor_dB": 49.30651509225284,
+   "median_peak_MHz": 2431.14013671875,
+   "median_peak_minus_floor_dB": 0.48825415640102676
+  },
+  {
+   "f_lo_MHz": 2432.0,
+   "f_hi_MHz": 2433.0,
+   "median_minus_floor_dB": -0.12287458598243006,
+   "mean_minus_floor_dB": 24.723779165763247,
+   "p95_minus_floor_dB": 25.79426868221597,
+   "max_minus_floor_dB": 50.72617786714849,
+   "median_peak_MHz": 2432.156982421875,
+   "median_peak_minus_floor_dB": 0.37650267163276396
+  },
+  {
+   "f_lo_MHz": 2433.0,
+   "f_hi_MHz": 2434.0,
+   "median_minus_floor_dB": -0.14621577856141244,
+   "mean_minus_floor_dB": 26.506529992995183,
+   "p95_minus_floor_dB": 25.89663746226266,
+   "max_minus_floor_dB": 52.23174765121745,
+   "median_peak_MHz": 2433.6376953125,
+   "median_peak_minus_floor_dB": 0.5064851878508136
+  },
+  {
+   "f_lo_MHz": 2434.0,
+   "f_hi_MHz": 2435.0,
+   "median_minus_floor_dB": -0.16156024851041195,
+   "mean_minus_floor_dB": 27.567373234712008,
+   "p95_minus_floor_dB": 25.38066404253314,
+   "max_minus_floor_dB": 53.160260766873705,
+   "median_peak_MHz": 2434.998779296875,
+   "median_peak_minus_floor_dB": 8.756979620559989
+  },
+  {
+   "f_lo_MHz": 2435.0,
+   "f_hi_MHz": 2436.0,
+   "median_minus_floor_dB": -0.1298368221919617,
+   "mean_minus_floor_dB": 28.525128783050548,
+   "p95_minus_floor_dB": 25.41473988143227,
+   "max_minus_floor_dB": 54.43721974478264,
+   "median_peak_MHz": 2435.0,
+   "median_peak_minus_floor_dB": 11.958990846954208
+  },
+  {
+   "f_lo_MHz": 2436.0,
+   "f_hi_MHz": 2437.0,
+   "median_minus_floor_dB": -0.16752279320284913,
+   "mean_minus_floor_dB": 28.63553678019882,
+   "p95_minus_floor_dB": 24.93367152528748,
+   "max_minus_floor_dB": 55.711919258865294,
+   "median_peak_MHz": 2436.4697265625,
+   "median_peak_minus_floor_dB": 0.34188092084784216
+  },
+  {
+   "f_lo_MHz": 2437.0,
+   "f_hi_MHz": 2438.0,
+   "median_minus_floor_dB": -0.1862850398086806,
+   "mean_minus_floor_dB": 28.38688290100052,
+   "p95_minus_floor_dB": 25.389441272659596,
+   "max_minus_floor_dB": 55.21799715021284,
+   "median_peak_MHz": 2437.60986328125,
+   "median_peak_minus_floor_dB": 1.0225357065869929
+  },
+  {
+   "f_lo_MHz": 2438.0,
+   "f_hi_MHz": 2439.0,
+   "median_minus_floor_dB": -0.05634532949500226,
+   "mean_minus_floor_dB": 28.263709387085427,
+   "p95_minus_floor_dB": 25.56666686069255,
+   "max_minus_floor_dB": 53.694157397955976,
+   "median_peak_MHz": 2438.197021484375,
+   "median_peak_minus_floor_dB": 0.46878127278753823
+  },
+  {
+   "f_lo_MHz": 2439.0,
+   "f_hi_MHz": 2440.0,
+   "median_minus_floor_dB": 0.07183921125472637,
+   "mean_minus_floor_dB": 27.275561054109644,
+   "p95_minus_floor_dB": 24.506973490450818,
+   "max_minus_floor_dB": 53.2539427424708,
+   "median_peak_MHz": 2439.998779296875,
+   "median_peak_minus_floor_dB": 14.570923177535917
+  },
+  {
+   "f_lo_MHz": 2440.0,
+   "f_hi_MHz": 2441.0,
+   "median_minus_floor_dB": 0.21352198187996407,
+   "mean_minus_floor_dB": 25.994792964419233,
+   "p95_minus_floor_dB": 25.090777174557203,
+   "max_minus_floor_dB": 52.10964251567553,
+   "median_peak_MHz": 2440.0,
+   "median_peak_minus_floor_dB": 20.636622042021557
+  },
+  {
+   "f_lo_MHz": 2441.0,
+   "f_hi_MHz": 2442.0,
+   "median_minus_floor_dB": 0.5160560676922756,
+   "mean_minus_floor_dB": 24.04126624548654,
+   "p95_minus_floor_dB": 24.914796194046502,
+   "max_minus_floor_dB": 49.89480755919608,
+   "median_peak_MHz": 2441.666259765625,
+   "median_peak_minus_floor_dB": 1.1598786108289403
+  },
+  {
+   "f_lo_MHz": 2442.0,
+   "f_hi_MHz": 2443.0,
+   "median_minus_floor_dB": 0.9151395544615042,
+   "mean_minus_floor_dB": 18.995519535942748,
+   "p95_minus_floor_dB": 22.099036198401706,
+   "max_minus_floor_dB": 48.49579635238473,
+   "median_peak_MHz": 2442.98583984375,
+   "median_peak_minus_floor_dB": 1.7504063599568127
+  },
+  {
+   "f_lo_MHz": 2443.0,
+   "f_hi_MHz": 2444.0,
+   "median_minus_floor_dB": 1.2765251768600194,
+   "mean_minus_floor_dB": 18.041654854816045,
+   "p95_minus_floor_dB": 21.763545118251827,
+   "max_minus_floor_dB": 49.331891089461394,
+   "median_peak_MHz": 2443.6181640625,
+   "median_peak_minus_floor_dB": 1.8624711705051737
+  },
+  {
+   "f_lo_MHz": 2444.0,
+   "f_hi_MHz": 2445.0,
+   "median_minus_floor_dB": 1.4789394642268263,
+   "mean_minus_floor_dB": 15.536094017457259,
+   "p95_minus_floor_dB": 18.084383547078048,
+   "max_minus_floor_dB": 48.19634716017774,
+   "median_peak_MHz": 2444.805908203125,
+   "median_peak_minus_floor_dB": 1.9413405107067803
+  }
+ ],
+ "tone_plus5MHz": {
+  "peak_MHz_interp": 2440.0000211530446,
+  "peak_minus_localmed_dB": 26.117445118820612,
+  "bin_MHz": 2440.0,
+  "image_at_2430_peak_minus_localmed_dB": 1.3502174709160784,
+  "frame_ratio_median_dB_quiet": 17.924065238431425,
+  "frame_frac_above_plus6dB_quiet": 1.0,
+  "frame_frac_above_plus6dB_all": 0.9565573770491803,
+  "demod_amp_dbfs_median": -67.3285782458065,
+  "demod_amp_std_over_mean": 0.057927892625796784
+ },
+ "dc_spur": {
+  "peak_minus_neighbourhood_dB": 62.54168174468313,
+  "offset_counts": 4.5756296839090425
+ },
+ "occupancy_1MHz": [
+  {
+   "f_lo_MHz": 2425.0,
+   "frac_above_bandmedian_plus10dB": 0.05778688524590164
+  },
+  {
+   "f_lo_MHz": 2426.0,
+   "frac_above_bandmedian_plus10dB": 0.01762295081967213
+  },
+  {
+   "f_lo_MHz": 2427.0,
+   "frac_above_bandmedian_plus10dB": 0.010655737704918032
+  },
+  {
+   "f_lo_MHz": 2428.0,
+   "frac_above_bandmedian_plus10dB": 0.05040983606557377
+  },
+  {
+   "f_lo_MHz": 2429.0,
+   "frac_above_bandmedian_plus10dB": 0.05327868852459016
+  },
+  {
+   "f_lo_MHz": 2430.0,
+   "frac_above_bandmedian_plus10dB": 0.054098360655737705
+  },
+  {
+   "f_lo_MHz": 2431.0,
+   "frac_above_bandmedian_plus10dB": 0.054098360655737705
+  },
+  {
+   "f_lo_MHz": 2432.0,
+   "frac_above_bandmedian_plus10dB": 0.05491803278688524
+  },
+  {
+   "f_lo_MHz": 2433.0,
+   "frac_above_bandmedian_plus10dB": 0.05491803278688524
+  },
+  {
+   "f_lo_MHz": 2434.0,
+   "frac_above_bandmedian_plus10dB": 0.05491803278688524
+  },
+  {
+   "f_lo_MHz": 2435.0,
+   "frac_above_bandmedian_plus10dB": 0.05204918032786885
+  },
+  {
+   "f_lo_MHz": 2436.0,
+   "frac_above_bandmedian_plus10dB": 0.05
+  },
+  {
+   "f_lo_MHz": 2437.0,
+   "frac_above_bandmedian_plus10dB": 0.05
+  },
+  {
+   "f_lo_MHz": 2438.0,
+   "frac_above_bandmedian_plus10dB": 0.05081967213114754
+  },
+  {
+   "f_lo_MHz": 2439.0,
+   "frac_above_bandmedian_plus10dB": 0.05
+  },
+  {
+   "f_lo_MHz": 2440.0,
+   "frac_above_bandmedian_plus10dB": 0.05040983606557377
+  },
+  {
+   "f_lo_MHz": 2441.0,
+   "frac_above_bandmedian_plus10dB": 0.054098360655737705
+  },
+  {
+   "f_lo_MHz": 2442.0,
+   "frac_above_bandmedian_plus10dB": 0.05368852459016393
+  },
+  {
+   "f_lo_MHz": 2443.0,
+   "frac_above_bandmedian_plus10dB": 0.05368852459016393
+  },
+  {
+   "f_lo_MHz": 2444.0,
+   "frac_above_bandmedian_plus10dB": 0.05245901639344262
+  }
+ ],
+ "events_total_dur_ms": 17.650000000000112,
+ "events": [
+  {
+   "start_ms": 5.8999999999999995,
+   "end_ms": 6.2,
+   "dur_ms": 0.29999999999999993,
+   "peak_rms_dbfs": -7.889807707189331,
+   "class": "B_iso_wide",
+   "width10_MHz_inwindow": 16.796875,
+   "edge2425_2427_over_mid2432_2442_dB": -15.969522599851334,
+   "centroid_2427_2444_MHz": 2436.4413153564774,
+   "spec_lo10_MHz": 2428.18359375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.34667083070470994
+  },
+  {
+   "start_ms": 28.400000000000002,
+   "end_ms": 28.65,
+   "dur_ms": 0.24999999999999675,
+   "peak_rms_dbfs": -8.323256143835232,
+   "class": "B_iso_wide",
+   "width10_MHz_inwindow": 8.515625,
+   "edge2425_2427_over_mid2432_2442_dB": -16.054635627757243,
+   "centroid_2427_2444_MHz": 2436.436679568236,
+   "spec_lo10_MHz": 2428.4375,
+   "spec_hi10_MHz": 2436.953125,
+   "hi_edge_minus_plateau_dB": -0.1663814156487433
+  },
+  {
+   "start_ms": 52.900000000000006,
+   "end_ms": 53.150000000000006,
+   "dur_ms": 0.2500000000000002,
+   "peak_rms_dbfs": -17.826821352075132,
+   "class": "C_edge_narrow",
+   "width10_MHz_inwindow": 18.96484375,
+   "edge2425_2427_over_mid2432_2442_dB": 30.608593008861426,
+   "centroid_2427_2444_MHz": 2434.9253665619144,
+   "spec_lo10_MHz": 2426.015625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": 1.0889293304866783
+  },
+  {
+   "start_ms": 78.2,
+   "end_ms": 80.5,
+   "dur_ms": 2.2999999999999963,
+   "peak_rms_dbfs": -6.869108828434123,
+   "class": "A_strong_wide10",
+   "width10_MHz_inwindow": 10.44921875,
+   "edge2425_2427_over_mid2432_2442_dB": -38.37533466072388,
+   "centroid_2427_2444_MHz": 2436.8379293541584,
+   "spec_lo10_MHz": 2431.7578125,
+   "spec_hi10_MHz": 2442.20703125,
+   "hi_edge_minus_plateau_dB": -17.899499428814238
+  },
+  {
+   "start_ms": 160.20000000000002,
+   "end_ms": 160.45000000000002,
+   "dur_ms": 0.2500000000000002,
+   "peak_rms_dbfs": -17.806609997075387,
+   "class": "C_edge_narrow",
+   "width10_MHz_inwindow": 18.96484375,
+   "edge2425_2427_over_mid2432_2442_dB": 31.30479464173149,
+   "centroid_2427_2444_MHz": 2434.758540002344,
+   "spec_lo10_MHz": 2426.015625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": 1.9151041475567467
+  },
+  {
+   "start_ms": 179.54999999999998,
+   "end_ms": 181.85000000000002,
+   "dur_ms": 2.3000000000000242,
+   "peak_rms_dbfs": -6.7140002890999915,
+   "class": "A_strong_wide10",
+   "width10_MHz_inwindow": 10.44921875,
+   "edge2425_2427_over_mid2432_2442_dB": -37.421846661737376,
+   "centroid_2427_2444_MHz": 2436.8482004717794,
+   "spec_lo10_MHz": 2431.7578125,
+   "spec_hi10_MHz": 2442.20703125,
+   "hi_edge_minus_plateau_dB": -17.79052826491659
+  },
+  {
+   "start_ms": 186.70000000000002,
+   "end_ms": 186.79999999999998,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -11.319981229908883,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.89453125,
+   "edge2425_2427_over_mid2432_2442_dB": -13.56951546718026,
+   "centroid_2427_2444_MHz": 2436.008499029913,
+   "spec_lo10_MHz": 2428.0859375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.8731832535062551
+  },
+  {
+   "start_ms": 188.1,
+   "end_ms": 188.20000000000002,
+   "dur_ms": 0.10000000000001674,
+   "peak_rms_dbfs": -11.24879591679802,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.875,
+   "edge2425_2427_over_mid2432_2442_dB": -13.501877207358499,
+   "centroid_2427_2444_MHz": 2435.9284486652914,
+   "spec_lo10_MHz": 2428.10546875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.5379947954740629
+  },
+  {
+   "start_ms": 189.0,
+   "end_ms": 189.20000000000002,
+   "dur_ms": 0.20000000000000573,
+   "peak_rms_dbfs": -10.792275814950434,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.875,
+   "edge2425_2427_over_mid2432_2442_dB": -13.904434318928487,
+   "centroid_2427_2444_MHz": 2436.0608570402073,
+   "spec_lo10_MHz": 2428.10546875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.0039434090737132
+  },
+  {
+   "start_ms": 190.15,
+   "end_ms": 190.25,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -10.662157191405633,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.89453125,
+   "edge2425_2427_over_mid2432_2442_dB": -13.70499115520343,
+   "centroid_2427_2444_MHz": 2436.092553449076,
+   "spec_lo10_MHz": 2428.0859375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.1077976030747152
+  },
+  {
+   "start_ms": 190.95000000000002,
+   "end_ms": 191.14999999999998,
+   "dur_ms": 0.19999999999997797,
+   "peak_rms_dbfs": -11.176830711244792,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.875,
+   "edge2425_2427_over_mid2432_2442_dB": -13.554411557203716,
+   "centroid_2427_2444_MHz": 2436.040449146134,
+   "spec_lo10_MHz": 2428.10546875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.6809049737481416
+  },
+  {
+   "start_ms": 192.1,
+   "end_ms": 192.25,
+   "dur_ms": 0.15000000000001124,
+   "peak_rms_dbfs": -10.502512224011957,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.89453125,
+   "edge2425_2427_over_mid2432_2442_dB": -13.703420112137763,
+   "centroid_2427_2444_MHz": 2435.9983904756655,
+   "spec_lo10_MHz": 2428.0859375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.339174787404417
+  },
+  {
+   "start_ms": 193.0,
+   "end_ms": 193.20000000000002,
+   "dur_ms": 0.20000000000000573,
+   "peak_rms_dbfs": -10.43579113771135,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.89453125,
+   "edge2425_2427_over_mid2432_2442_dB": -13.94948316590515,
+   "centroid_2427_2444_MHz": 2436.037754970338,
+   "spec_lo10_MHz": 2428.0859375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.3219986396320849
+  },
+  {
+   "start_ms": 194.14999999999998,
+   "end_ms": 194.35,
+   "dur_ms": 0.20000000000000573,
+   "peak_rms_dbfs": -10.900796404064689,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.89453125,
+   "edge2425_2427_over_mid2432_2442_dB": -13.845295880880302,
+   "centroid_2427_2444_MHz": 2435.9231470467653,
+   "spec_lo10_MHz": 2428.0859375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.437717603148002
+  },
+  {
+   "start_ms": 195.14999999999998,
+   "end_ms": 195.35,
+   "dur_ms": 0.20000000000000573,
+   "peak_rms_dbfs": -10.685364738156508,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.89453125,
+   "edge2425_2427_over_mid2432_2442_dB": -13.453658951770915,
+   "centroid_2427_2444_MHz": 2436.024419538854,
+   "spec_lo10_MHz": 2428.0859375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.1022661214967826
+  },
+  {
+   "start_ms": 196.25,
+   "end_ms": 196.45000000000002,
+   "dur_ms": 0.20000000000000573,
+   "peak_rms_dbfs": -10.337877795652057,
+   "class": "B_train",
+   "width10_MHz_inwindow": 8.8671875,
+   "edge2425_2427_over_mid2432_2442_dB": -13.75076927246085,
+   "centroid_2427_2444_MHz": 2436.005978980495,
+   "spec_lo10_MHz": 2428.10546875,
+   "spec_hi10_MHz": 2436.97265625,
+   "hi_edge_minus_plateau_dB": -0.8771564083332493
+  },
+  {
+   "start_ms": 197.25,
+   "end_ms": 197.35,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -11.164629089453197,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.9140625,
+   "edge2425_2427_over_mid2432_2442_dB": -12.683189191245411,
+   "centroid_2427_2444_MHz": 2436.141463340969,
+   "spec_lo10_MHz": 2428.06640625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.0682531618510183
+  },
+  {
+   "start_ms": 198.25,
+   "end_ms": 198.35,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -10.478836987922513,
+   "class": "B_train",
+   "width10_MHz_inwindow": 8.88671875,
+   "edge2425_2427_over_mid2432_2442_dB": -13.400551949843456,
+   "centroid_2427_2444_MHz": 2436.04175551642,
+   "spec_lo10_MHz": 2428.10546875,
+   "spec_hi10_MHz": 2436.9921875,
+   "hi_edge_minus_plateau_dB": -0.47215622714779215
+  },
+  {
+   "start_ms": 199.25,
+   "end_ms": 199.35,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -9.021797319009925,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.30859375,
+   "edge2425_2427_over_mid2432_2442_dB": -18.360421389755555,
+   "centroid_2427_2444_MHz": 2436.332405741219,
+   "spec_lo10_MHz": 2428.671875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.1935432683475824
+  },
+  {
+   "start_ms": 200.65,
+   "end_ms": 200.75,
+   "dur_ms": 0.10000000000001674,
+   "peak_rms_dbfs": -8.869724514109269,
+   "class": "B_train",
+   "width10_MHz_inwindow": 8.2421875,
+   "edge2425_2427_over_mid2432_2442_dB": -18.479429816099803,
+   "centroid_2427_2444_MHz": 2436.4430082738318,
+   "spec_lo10_MHz": 2428.73046875,
+   "spec_hi10_MHz": 2436.97265625,
+   "hi_edge_minus_plateau_dB": -1.1523737169797812
+  },
+  {
+   "start_ms": 201.15,
+   "end_ms": 201.25,
+   "dur_ms": 0.10000000000001674,
+   "peak_rms_dbfs": -9.212433146076172,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.30859375,
+   "edge2425_2427_over_mid2432_2442_dB": -18.358007977518035,
+   "centroid_2427_2444_MHz": 2436.3871338786485,
+   "spec_lo10_MHz": 2428.671875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.9517050330692882
+  },
+  {
+   "start_ms": 201.55,
+   "end_ms": 201.65,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -10.78117810483164,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.26953125,
+   "edge2425_2427_over_mid2432_2442_dB": -18.35528216792325,
+   "centroid_2427_2444_MHz": 2436.392907522329,
+   "spec_lo10_MHz": 2428.7109375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.1605475702677097
+  },
+  {
+   "start_ms": 201.85,
+   "end_ms": 201.9,
+   "dur_ms": 0.04999999999999449,
+   "peak_rms_dbfs": -8.762688462071855,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.26953125,
+   "edge2425_2427_over_mid2432_2442_dB": -18.123978071662155,
+   "centroid_2427_2444_MHz": 2436.340260751534,
+   "spec_lo10_MHz": 2428.7109375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -2.3679100133443143
+  },
+  {
+   "start_ms": 202.1,
+   "end_ms": 202.15,
+   "dur_ms": 0.04999999999999449,
+   "peak_rms_dbfs": -8.855114931924266,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.2890625,
+   "edge2425_2427_over_mid2432_2442_dB": -18.737848587087147,
+   "centroid_2427_2444_MHz": 2436.508130762885,
+   "spec_lo10_MHz": 2428.69140625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.0781518298613832
+  },
+  {
+   "start_ms": 202.75,
+   "end_ms": 202.85,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -9.033410909276231,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.26953125,
+   "edge2425_2427_over_mid2432_2442_dB": -18.158984227416354,
+   "centroid_2427_2444_MHz": 2436.3780440930655,
+   "spec_lo10_MHz": 2428.7109375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.8778445485979205
+  },
+  {
+   "start_ms": 203.1,
+   "end_ms": 203.2,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -9.102773969761426,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.26953125,
+   "edge2425_2427_over_mid2432_2442_dB": -18.047469830764577,
+   "centroid_2427_2444_MHz": 2436.3822462352937,
+   "spec_lo10_MHz": 2428.7109375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.5182684881091717
+  },
+  {
+   "start_ms": 203.7,
+   "end_ms": 203.8,
+   "dur_ms": 0.10000000000001674,
+   "peak_rms_dbfs": -10.144832916342484,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.25,
+   "edge2425_2427_over_mid2432_2442_dB": -18.26460972594116,
+   "centroid_2427_2444_MHz": 2436.460134206153,
+   "spec_lo10_MHz": 2428.73046875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.2315981426451401
+  },
+  {
+   "start_ms": 204.2,
+   "end_ms": 204.3,
+   "dur_ms": 0.10000000000001674,
+   "peak_rms_dbfs": -11.215559908887176,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.2890625,
+   "edge2425_2427_over_mid2432_2442_dB": -18.262544417085387,
+   "centroid_2427_2444_MHz": 2436.333288919981,
+   "spec_lo10_MHz": 2428.69140625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.1546855114861074
+  },
+  {
+   "start_ms": 204.4,
+   "end_ms": 204.5,
+   "dur_ms": 0.09999999999998899,
+   "peak_rms_dbfs": -10.552087645615018,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.26953125,
+   "edge2425_2427_over_mid2432_2442_dB": -18.680968793252617,
+   "centroid_2427_2444_MHz": 2436.452618497304,
+   "spec_lo10_MHz": 2428.7109375,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.9248780584760539
+  },
+  {
+   "start_ms": 204.7,
+   "end_ms": 204.8,
+   "dur_ms": 0.10000000000001674,
+   "peak_rms_dbfs": -10.488640211087803,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.875,
+   "edge2425_2427_over_mid2432_2442_dB": -14.617405455716261,
+   "centroid_2427_2444_MHz": 2436.0890172656023,
+   "spec_lo10_MHz": 2428.10546875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.7873117701352754
+  },
+  {
+   "start_ms": 205.2,
+   "end_ms": 205.3,
+   "dur_ms": 0.10000000000001674,
+   "peak_rms_dbfs": -10.638122066386984,
+   "class": "B_train",
+   "width10_MHz_inwindow": 16.2890625,
+   "edge2425_2427_over_mid2432_2442_dB": -18.042096605704,
+   "centroid_2427_2444_MHz": 2436.4065470595633,
+   "spec_lo10_MHz": 2428.69140625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -1.5418727358900668
+  },
+  {
+   "start_ms": 263.79999999999995,
+   "end_ms": 264.05,
+   "dur_ms": 0.250000000000028,
+   "peak_rms_dbfs": -17.617154789777878,
+   "class": "C_edge_narrow",
+   "width10_MHz_inwindow": 18.96484375,
+   "edge2425_2427_over_mid2432_2442_dB": 31.660006151234263,
+   "centroid_2427_2444_MHz": 2434.890293250721,
+   "spec_lo10_MHz": 2426.015625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": 2.0071373102332757
+  },
+  {
+   "start_ms": 280.75,
+   "end_ms": 283.0,
+   "dur_ms": 2.2499999999999742,
+   "peak_rms_dbfs": -6.686931529047272,
+   "class": "A_strong_wide10",
+   "width10_MHz_inwindow": 10.41015625,
+   "edge2425_2427_over_mid2432_2442_dB": -36.987308074379875,
+   "centroid_2427_2444_MHz": 2436.8704096113847,
+   "spec_lo10_MHz": 2431.77734375,
+   "spec_hi10_MHz": 2442.1875,
+   "hi_edge_minus_plateau_dB": -18.1284774281429
+  },
+  {
+   "start_ms": 346.05,
+   "end_ms": 346.9,
+   "dur_ms": 0.8499999999999619,
+   "peak_rms_dbfs": -6.54657982148119,
+   "class": "A_strong_wide10",
+   "width10_MHz_inwindow": 10.546875,
+   "edge2425_2427_over_mid2432_2442_dB": -35.64219974898166,
+   "centroid_2427_2444_MHz": 2436.973696500091,
+   "spec_lo10_MHz": 2431.71875,
+   "spec_hi10_MHz": 2442.265625,
+   "hi_edge_minus_plateau_dB": -15.575235697156444
+  },
+  {
+   "start_ms": 347.84999999999997,
+   "end_ms": 348.15000000000003,
+   "dur_ms": 0.30000000000002247,
+   "peak_rms_dbfs": -7.935014857855719,
+   "class": "B_iso_wide",
+   "width10_MHz_inwindow": 16.5625,
+   "edge2425_2427_over_mid2432_2442_dB": -16.050095865170288,
+   "centroid_2427_2444_MHz": 2436.544113719163,
+   "spec_lo10_MHz": 2428.41796875,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": 0.2619859938823339
+  },
+  {
+   "start_ms": 348.9,
+   "end_ms": 349.1,
+   "dur_ms": 0.20000000000003348,
+   "peak_rms_dbfs": -8.098277855370391,
+   "class": "B_iso_wide",
+   "width10_MHz_inwindow": 16.6015625,
+   "edge2425_2427_over_mid2432_2442_dB": -15.497515357724986,
+   "centroid_2427_2444_MHz": 2436.4782740007327,
+   "spec_lo10_MHz": 2428.37890625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": -0.44884234606855955
+  },
+  {
+   "start_ms": 364.15,
+   "end_ms": 364.4,
+   "dur_ms": 0.250000000000028,
+   "peak_rms_dbfs": -17.84496641443061,
+   "class": "C_edge_narrow",
+   "width10_MHz_inwindow": 18.96484375,
+   "edge2425_2427_over_mid2432_2442_dB": 31.365502553502473,
+   "centroid_2427_2444_MHz": 2434.871747851138,
+   "spec_lo10_MHz": 2426.015625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": 2.1456643537357962
+  },
+  {
+   "start_ms": 382.25,
+   "end_ms": 384.55,
+   "dur_ms": 2.3000000000000242,
+   "peak_rms_dbfs": -7.93263382834951,
+   "class": "A_strong_wide10",
+   "width10_MHz_inwindow": 10.4296875,
+   "edge2425_2427_over_mid2432_2442_dB": -36.3483467720346,
+   "centroid_2427_2444_MHz": 2436.899446440229,
+   "spec_lo10_MHz": 2431.77734375,
+   "spec_hi10_MHz": 2442.20703125,
+   "hi_edge_minus_plateau_dB": -17.42652836618457
+  },
+  {
+   "start_ms": 469.7,
+   "end_ms": 469.95,
+   "dur_ms": 0.24999999999997247,
+   "peak_rms_dbfs": -17.67269747328677,
+   "class": "C_edge_narrow",
+   "width10_MHz_inwindow": 18.96484375,
+   "edge2425_2427_over_mid2432_2442_dB": 31.541790325111098,
+   "centroid_2427_2444_MHz": 2434.854875841855,
+   "spec_lo10_MHz": 2426.015625,
+   "spec_hi10_MHz": 2444.98046875,
+   "hi_edge_minus_plateau_dB": 2.131411208700243
+  },
+  {
+   "start_ms": 483.4,
+   "end_ms": 485.70000000000005,
+   "dur_ms": 2.3000000000000242,
+   "peak_rms_dbfs": -7.6122464680877915,
+   "class": "A_strong_wide10",
+   "width10_MHz_inwindow": 10.44921875,
+   "edge2425_2427_over_mid2432_2442_dB": -36.816824731805426,
+   "centroid_2427_2444_MHz": 2436.9262936483356,
+   "spec_lo10_MHz": 2431.77734375,
+   "spec_hi10_MHz": 2442.2265625,
+   "hi_edge_minus_plateau_dB": -17.467097089820115
+  }
+ ],
+ "event_counts": {
+  "A_strong_wide10": 6,
+  "B_iso_wide": 4,
+  "B_train": 25,
+  "C_edge_narrow": 5
+ },
+ "classA_long": {
+  "onsets_ms": [
+   78.2,
+   179.54999999999998,
+   280.75,
+   382.25,
+   483.4
+  ],
+  "spacings_ms": [
+   101.34999999999998,
+   101.20000000000002,
+   101.5,
+   101.14999999999998
+  ],
+  "spacing_mean_ms": 101.3,
+  "spacing_std_ms": 0.13693063937629282,
+  "durations_ms": [
+   2.2999999999999963,
+   2.3000000000000242,
+   2.2499999999999742,
+   2.3000000000000242,
+   2.3000000000000242
+  ],
+  "peak_rms_dbfs": [
+   -6.869108828434123,
+   -6.7140002890999915,
+   -6.686931529047272,
+   -7.93263382834951,
+   -7.6122464680877915
+  ],
+  "centroids_MHz": [
+   2436.8379293541584,
+   2436.8482004717794,
+   2436.8704096113847,
+   2436.899446440229,
+   2436.9262936483356
+  ]
+ },
+ "classA_avg": {
+  "lo10_MHz": 2431.7578125,
+  "hi10_MHz": 2442.2265625,
+  "width10_MHz": 10.46875,
+  "centroid_2430_2444_MHz": 2436.900691102861
+ },
+ "classB_iso_avg": {
+  "lo10_MHz": 2428.18359375,
+  "hi10_MHz": 2444.98046875,
+  "note": "верхняя граница у края окна 2445 МГц"
+ },
+ "classC": {
+  "events_ms": [
+   52.900000000000006,
+   160.20000000000002,
+   263.79999999999995,
+   364.15,
+   469.7
+  ],
+  "peak_rms_dbfs": [
+   -17.826821352075132,
+   -17.806609997075387,
+   -17.617154789777878,
+   -17.84496641443061,
+   -17.67269747328677
+  ],
+  "durations_ms": [
+   0.2500000000000002,
+   0.2500000000000002,
+   0.250000000000028,
+   0.250000000000028,
+   0.24999999999997247
+  ],
+  "peak_freq_MHz_strongest": 2426.0755869947575,
+  "peak_offset_MHz_strongest": -8.92441300524265
+ },
+ "classB_train": {
+  "count": 25,
+  "first_start_ms": 186.70000000000002,
+  "last_end_ms": 205.3,
+  "peak_rms_dbfs_range": [
+   -11.319981229908883,
+   -8.762688462071855
+  ],
+  "durations_ms_range": [
+   0.04999999999999449,
+   0.20000000000000573
+  ]
+ },
+ "subthreshold_edge_events": [
+  {
+   "start_ms": 109.568,
+   "end_ms": 111.5648,
+   "frame_rms_dbfs_max": -27.271907172711927
+  },
+  {
+   "start_ms": 172.9024,
+   "end_ms": 173.2608,
+   "frame_rms_dbfs_max": -26.303581714202387
+  },
+  {
+   "start_ms": 454.5536,
+   "end_ms": 454.912,
+   "frame_rms_dbfs_max": -27.855734351291606
+  }
+ ],
+ "versions": {
+  "numpy": "2.4.6"
+ }
+}

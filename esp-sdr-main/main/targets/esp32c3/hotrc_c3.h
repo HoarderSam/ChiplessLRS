@@ -23,6 +23,8 @@
 #define HOTRC_C3_MAX_BITS       1600u
 #define HOTRC_C3_MIN_AVG          80u
 #define HOTRC_C3_FREQ_MHZ       2441
+#define HOTRC_C3_TDMA_WAKE_US  49750u
+#define HOTRC_C3_TDMA_RESET_US 75000u
 
 /* Packed-C3 IQ adapter for the portable DSP. It performs exactly the same
  * scaling, DC removal, FM discrimination and edge PLL as
@@ -88,6 +90,8 @@ static void hotrc_c3_run(void) {
     uint32_t last_print_ms = 0;
     uint32_t pkt_count = 0;
     uint32_t crc_fail_count = 0;
+    uint32_t cap_fail_count = 0;
+    uint32_t cap_elapsed_max = 0;
     uint32_t iq_ok_cnt = 0;
     int16_t iq_peak = 0;
     uint32_t iq_mean = 0;
@@ -111,7 +115,25 @@ static void hotrc_c3_run(void) {
     burst_serial_send(banner, strlen(banner));
 
     while (1) {
-        uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+        int64_t now_us = esp_timer_get_time();
+        uint32_t now_ms = (uint32_t)(now_us / 1000ULL);
+
+        /* The live captures show a 59.75 ms superframe. After a valid frame,
+         * sleep through the dead gap and resume searching shortly before the
+         * next expected frame. This avoids spending the single C3 core on
+         * noise while retaining a wide window for timing error. */
+        if (last_pkt_us > 0) {
+            int64_t elapsed_us = now_us - last_pkt_us;
+            if (elapsed_us < 0) {
+                last_pkt_us = 0;
+            } else if (elapsed_us < HOTRC_C3_TDMA_WAKE_US) {
+                vTaskDelay(1);
+                continue;
+            } else if (elapsed_us > HOTRC_C3_TDMA_RESET_US) {
+                last_pkt_us = 0;
+            }
+        }
+
         capture_t cap;
 
         /* capture_run() uses the C3 two-bank dump engine. Apply the same
@@ -119,6 +141,11 @@ static void hotrc_c3_run(void) {
         rx_filter_apply();
         capture_run(HOTRC_C3_BURST_N, &cap);
         rx_filter_restore();
+
+        int64_t cap_end_us = esp_timer_get_time();
+        uint32_t cap_elapsed = (uint32_t)(cap_end_us - cap.start_us);
+        if (cap_elapsed > cap_elapsed_max) cap_elapsed_max = cap_elapsed;
+        if (cap.pairs < 16000u) cap_fail_count++;
 
         if (cap.pairs >= 16000u) {
             const unsigned n = cap.pairs;
@@ -163,10 +190,13 @@ static void hotrc_c3_run(void) {
                 hotrc_dsss_frame_t frame;
                 if (hotrc_dsss_find_frame(bits, nbits, &frame,
                                           &crc_fail_count)) {
-                    int64_t frame_us = esp_timer_get_time();
+                    /* 1 bit = 1 us at the 1 Mbps air rate. Use the estimated
+                     * on-air header position, not the later CPU decode time,
+                     * for dt and TDMA tracking. */
+                    int64_t frame_air_us = cap.start_us + (int64_t)frame.base_bit;
                     long dt_ms = (last_pkt_us > 0)
-                        ? (long)((frame_us - last_pkt_us) / 1000LL) : 0L;
-                    last_pkt_us = frame_us;
+                        ? (long)((frame_air_us - last_pkt_us) / 1000LL) : 0L;
+                    last_pkt_us = frame_air_us;
                     pkt_count++;
 
                     char sync_str[16] = "";
@@ -192,13 +222,15 @@ static void hotrc_c3_run(void) {
             last_print_ms = now_ms;
             char line[192];
             int n = snprintf(line, sizeof(line),
-                             "[STAT] %dM IQ=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu\r\n",
+                             "[STAT] %dM IQ=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu cap_fail=%lu cap_us=%lu\r\n",
                              HOTRC_C3_FREQ_MHZ, (unsigned long)iq_ok_cnt, (int)iq_peak,
                              (unsigned long)iq_mean, (unsigned long)pkt_count,
-                             (unsigned long)crc_fail_count);
+                             (unsigned long)crc_fail_count, (unsigned long)cap_fail_count,
+                             (unsigned long)cap_elapsed_max);
             if (n > 0) burst_serial_send(line, (size_t)n);
             iq_peak = 0;
             iq_mean = 0;
+            cap_elapsed_max = 0;
         }
 
         /* Keep the IDLE task and USB serial responsive without going deaf for

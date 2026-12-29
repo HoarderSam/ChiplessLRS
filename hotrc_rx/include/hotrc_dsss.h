@@ -284,7 +284,9 @@ static bool hotrc_dsss_find_frame(const uint8_t *bits, unsigned nbits,
                 return true;
             }
             if (hdr_hit && out_crc_fail) (*out_crc_fail)++;
-            pos = best_pos + 24u;
+            /* A false header candidate must not hide a real header a few bits
+             * later. Advancing by 24 bits can skip a valid frame entirely. */
+            pos++;
         } else {
             pos++;
         }

@@ -76,7 +76,7 @@ aperture `[0x3ffe8000, 0x3fff8000)`.
 ## First UART RF check
 
 Open the monitor at **115200 baud** (or the rate selected in
-`sdkconfig.defaults.esp32`) and send newline-terminated commands:
+`sdkconfig.defaults.esp32`) and send CR- or LF-terminated commands:
 
 ```text
 INFO
@@ -111,7 +111,7 @@ HOTRC 5000
 ```
 
 `HOTRC` without a duration uses 5000 ms. The accepted range is 1–60000 ms.
-Send a newline while it is running to request an early stop; any host byte is
+Send CR or LF while it is running to request an early stop; any host byte is
 treated as a stop request. `HOTRC?` prints the fixed diagnostic parameters.
 The previous LO is restored when the run ends.
 

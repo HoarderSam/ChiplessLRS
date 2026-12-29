@@ -59,7 +59,7 @@ pio device monitor -e esp32
 ```
 
 Classic WROOM profile uses **4 MB flash**, UART0 `GPIO1 TX / GPIO3 RX`,
-initially **1000000 baud, 8N1**. Confirm the exact board and USB-UART bridge
+initially **115200 baud, 8N1**. Confirm the exact board and USB-UART bridge
 before flashing; see
 [`docs/ESP32_WROOM_EXPERIMENTS.md`](docs/ESP32_WROOM_EXPERIMENTS.md). It is a
 bounded snapshot experiment, **not continuous capture**. The HotRC command can

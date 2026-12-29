@@ -25,9 +25,10 @@ CONFIG_FREERTOS_UNICORE=y
 # CONFIG_ESP_WIFI_AMPDU_RX_ENABLED is not set
 
 # Start conservatively on common WROOM USB-UART bridges.  After the link is
-# confirmed, BAUD 2000000 can be selected at runtime without reflashing.
+# confirmed, BAUD 1000000 or BAUD 2000000 can be selected at runtime without
+# reflashing.
 CONFIG_ESP_SDR_UART_ENABLED=y
-CONFIG_ESP_SDR_UART_BAUD=1000000
+CONFIG_ESP_SDR_UART_BAUD=115200
 CONFIG_ESP_SDR_UART_TX_PIN=1
 CONFIG_ESP_SDR_UART_RX_PIN=3
 

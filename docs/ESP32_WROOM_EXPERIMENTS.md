@@ -36,14 +36,15 @@ an ESP32-S3, C3, C6 or S31:
 | UART0 RX | GPIO3 |
 | Logic | 3.3 V |
 | Host link | USB-to-UART bridge, crossed TX/RX and common GND |
-| Initial baud | 1000000, 8N1, no flow control |
+| Initial baud | 115200, 8N1, no flow control |
 | CPU | 240 MHz, unicore profile |
 
 The exact WROOM module, development-board pinout and USB-UART bridge still
 need to be confirmed by the user. In particular, do not infer that a bridge
 supports 2 Mbaud. After a stable link at the initial rate, the firmware
-supports `BAUD 2000000`; otherwise keep 1 Mbaud or change the SDK default and
-reflash. UART0 is also the console, so no native USB port is assumed.
+supports `BAUD 1000000` and `BAUD 2000000`; otherwise keep 115200 or change
+the SDK default and reflash. UART0 is also the console, so no native USB port
+is assumed.
 
 No servo GPIO is assigned in this experiment. Later PWM work must use six
 free GPIOs explicitly confirmed for the actual board; the old
@@ -54,12 +55,16 @@ free GPIOs explicitly confirmed for the actual board; the old
 Use the VS Code integrated terminal/PowerShell workflow:
 
 ```bash
-# Regenerate sdkconfig from the 4 MB defaults instead of reusing an old cache.
+# Regenerate sdkconfig from the target defaults (4 MB flash, 115200 UART).
 pio run -e esp32 -t clean
 pio run -e esp32
 pio run -e esp32 -t upload
 pio device monitor -e esp32
 ```
+
+PlatformIO stores the generated target configuration in `sdkconfig.esp32`.
+If an old file already exists, rename or remove it before rebuilding;
+`pio run -t clean` alone can leave the old baud rate in place.
 
 The `esp32` PlatformIO environment selects `board = esp32dev`,
 `board_upload.flash_size = 4MB`, `IDF_TARGET=esp32`, and
@@ -70,7 +75,7 @@ aperture `[0x3ffe8000, 0x3fff8000)`.
 
 ## First UART RF check
 
-Open the monitor at **1000000 baud** (or the rate selected in
+Open the monitor at **115200 baud** (or the rate selected in
 `sdkconfig.defaults.esp32`) and send newline-terminated commands:
 
 ```text
@@ -84,7 +89,7 @@ CAP16 16380 6
 ```
 
 Expected information includes `ESP32SDR 6 burst 16380` and
-`TRANSPORT UART 1000000`. Rate code `6` is the hardware 16 MS/s clock. A
+`TRANSPORT UART 115200`. Rate code `6` is the hardware 16 MS/s clock. A
 maximum snapshot contains 16380 complex pairs and lasts approximately
 1024 us; it is not a continuous stream. `CAP20` sends packed 10-bit I/Q and
 `CAP16` sends signed 8-bit I/Q. Both replies include a CRC32.

@@ -40,6 +40,7 @@ typedef struct lora_rx {
     const int8_t *iq;
     uint32_t n;
     float dc_i, dc_q;
+    bool mirrored;           /* transform the conjugate, whose carrier offset is the negative one */
     unsigned sf, chips, len; /* len: 2 samples per chip */
     unsigned scan_n, scan_fft, scan_bw;
     cf_t *work, *twiddle, *chirp;
@@ -211,6 +212,7 @@ static bool symbol(rx_t *r, float at, float cfo, bool down) {
             re += h[k] * s.re;
             im += h[k] * s.im;
         }
+        if (r->mirrored) im = -im;
         cf_t c = r->chirp[i];
         if (down) c.im = -c.im;
         float wr = c.re * rot.re - c.im * rot.im, wi = c.re * rot.im + c.im * rot.re;
@@ -260,10 +262,11 @@ static int scan(const rx_t *r, uint32_t at, uint32_t limit, float *frac) {
     unsigned best = 0, m = r->scan_fft, w = r->scan_bw;
     uint32_t top = 0;
     const int8_t *in = r->iq + 2 * at;
-    const int32_t di = (int32_t)(128 * r->dc_i), dq = (int32_t)(128 * r->dc_q);
+    const int32_t q_scale = r->mirrored ? 128 : -128;
+    const int32_t di = (int32_t)(128 * r->dc_i), dq = (int32_t)(-q_scale * r->dc_q);
     ci_t *x = r->scan_work;
     for (unsigned i = 0; i < r->scan_n; i++, in += 2) {
-        int32_t re = in[0] * 128 - di, im = -in[1] * 128 - dq;
+        int32_t re = in[0] * 128 - di, im = in[1] * q_scale - dq;
         ci_t c = r->scan_chirp[i];
         if ((uint32_t)(re * re + im * im) > limit) re = im = 0;
         x[i] = (ci_t){(int16_t)((re * c.re - im * c.im) >> 15), (int16_t)((re * c.im + im * c.re) >> 15)};
@@ -391,7 +394,7 @@ static uint32_t follow(rx_t *r, float at, lora_packet_t *p) {
     }
     at += cfo * 2 * STEP;
     p->start = (int32_t)(at - (formats[r->sf - 5].preamble + 2) * period);
-    p->cfo = (int16_t)(cfo * 256);
+    p->cfo = (int16_t)(cfo * (r->mirrored ? -256 : 256));
     at += data;
 
     p->level = (uint16_t)(16 * envelope(r, (uint32_t)at, (uint32_t)(at + total * period), 4));
@@ -405,10 +408,10 @@ static uint32_t follow(rx_t *r, float at, lora_packet_t *p) {
     return (uint32_t)at;
 }
 
-unsigned lora_rx_decode(const int8_t *iq, uint32_t n, unsigned sf, lora_packet_t *out, unsigned max,
-                        void *scratch) {
+unsigned lora_rx_decode(const int8_t *iq, uint32_t n, unsigned sf, bool mirrored, lora_packet_t *out,
+                        unsigned max, void *scratch) {
     if (!lora_rx_scratch(sf) || !max) return 0;
-    rx_t r = {.sf = sf};
+    rx_t r = {.sf = sf, .mirrored = mirrored};
     setup(&r, scratch);
     load(&r, iq, n, 4);
     const float period = r.len * STEP;
@@ -434,10 +437,10 @@ unsigned lora_rx_decode(const int8_t *iq, uint32_t n, unsigned sf, lora_packet_t
     return found;
 }
 
-lora_rx_t *lora_rx_init(unsigned sf, void *scratch) {
+lora_rx_t *lora_rx_init(unsigned sf, bool mirrored, void *scratch) {
     if (!lora_rx_scratch(sf)) return 0;
     rx_t *r = (rx_t *)((uint8_t *)scratch + lora_rx_scratch(sf) - sizeof(rx_t));
-    *r = (rx_t){.sf = sf};
+    *r = (rx_t){.sf = sf, .mirrored = mirrored};
     setup(r, scratch);
     return r;
 }

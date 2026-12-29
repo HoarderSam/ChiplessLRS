@@ -262,8 +262,8 @@ static void ring_send_capture(const ring_result_t *r, unsigned rate) {
 /* ELRS reply: "ELRSDATA packets unusable pairs center_khz sf start_us acquisition_us decode_us",
  * then one line per usable packet: "P start hex symbols fixed cfo level" (lora_rx.h). */
 #define ELRS_MAX_PACKETS 16u
-static void elrs_send(const int8_t *iq, unsigned pairs, unsigned sf, int center_khz, int64_t start_us,
-                      unsigned acquisition_us) {
+static void elrs_send(const int8_t *iq, unsigned pairs, unsigned sf, bool mirrored, int center_khz,
+                      int64_t start_us, unsigned acquisition_us) {
     static lora_packet_t packets[ELRS_MAX_PACKETS];
     const uint32_t size = lora_rx_scratch(sf);
     void *scratch = heap_caps_aligned_alloc(16, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -273,7 +273,8 @@ static void elrs_send(const int8_t *iq, unsigned pairs, unsigned sf, int center_
         return;
     }
     int64_t begin = esp_timer_get_time();
-    unsigned found = lora_rx_decode(iq, pairs, sf, packets, ELRS_MAX_PACKETS, scratch), usable = 0;
+    unsigned found = lora_rx_decode(iq, pairs, sf, mirrored, packets, ELRS_MAX_PACKETS, scratch);
+    unsigned usable = 0;
     unsigned decode_us = (unsigned)(esp_timer_get_time() - begin);
     heap_caps_free(scratch);
     for (unsigned i = 0; i < found; i++) usable += !packets[i].failed;
@@ -565,7 +566,10 @@ static bool ring_command(const char *line) {
             reply(h);
 #if CONFIG_SPIRAM
         } else if (decode_sf) {
-            elrs_send((const int8_t *)c.iq_buffer, c.duration_ms * 2000u, decode_sf,
+            /* The stored UID, if any, tells which way the chirps run. SF8 is taken as bind mode. */
+            uint8_t uid[4];
+            const bool mirrored = decode_sf != 8 && elrs_uid_load(uid) && elrs_mirrored(uid);
+            elrs_send((const int8_t *)c.iq_buffer, c.duration_ms * 2000u, decode_sf, mirrored,
                       (int)frequency_mhz * 1000 + s3_fofs + 4000, r.start_us, (unsigned)r.elapsed_us);
 #endif
         } else {

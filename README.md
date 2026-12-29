@@ -151,12 +151,12 @@ The toolchain that ESP-IDF 6.2 installs has not been tried for it.
 <summary>SHA-256 of the images</summary>
 
 ```
-93376cc2ed2fd93e1a2f4dee7ede65d705feb7c4b27597714725733faddcb2ee  ChiplessLRS-joystick-full.bin
-c669e05d508a81fc2b539dbfdbab22808522f701d2e1242d67c01899e201c422  ChiplessLRS-joystick-app.bin
-ee1547ec67fb52654dfa293538c6572a6b395d1d78405980713d8c1ee29c98d5  ChiplessLRS-full.bin
-cf287cb85936b996e94e2df30f5042a0e76fd1404f9d8ab05ee547104ca0d7d7  ChiplessLRS-app.bin
-5e7168b3e89ad702f47a1e8ece6214ceb2889310ca89b69397f33fbd8bf02773  ChiplessLRS-C3-full.bin
-2be4faac0e59e69ee478c38ba3c9b236cacc4f65937914d80aa356e9d9e1ce05  ChiplessLRS-C3-app.bin
+cb386f9caedc3fb7f39d771ce429afdb4964c512ea0c45e440ce2f53af972de9  ChiplessLRS-joystick-full.bin
+df3c116dce2b263f996cfad903701fe35bc87bae7b1f3e1355c3b642679c55d6  ChiplessLRS-joystick-app.bin
+73ec90a8738d115684a14702be3774056f5ce6f4fbc9aeb9cef297ec74ff094f  ChiplessLRS-full.bin
+b82fedc2542a50fa11534988b9dd25a00920bf67d823bc4d83520b4621f95043  ChiplessLRS-app.bin
+9d5b5ad1babc5c16da6c38bea938095d67ebae98623d5ff3a62c2c65678948ca  ChiplessLRS-C3-full.bin
+e0c40be45ed2f5fbfec7f35e23d034aec6f9a8cdbf6666c63dd90b4a7b348e53  ChiplessLRS-C3-app.bin
 b0aac73e99674fa29ca8e73e65267ca94f5e78094e3c3725e6aec245d51193f3  ChiplessLRS-boot.bin
 7f87c8866046fee9ff45e6bbf67c6afa0a3eaaacbcf838a7f852970e66f161f9  ChiplessLRS-C3-boot.bin
 ```

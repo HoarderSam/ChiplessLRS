@@ -48,11 +48,11 @@ static void lora_tx_end(void) {
 }
 
 /* One packet, starting now, with interrupts off for 3.3 ms. cfo is the carrier offset of this
- * board's crystal as lora_packet_t gives it for received packets. */
-static void IRAM_ATTR lora_tx_packet(const uint8_t symbols[LORA_DATA], int32_t cfo) {
+ * board's crystal as lora_packet_t gives it for received packets, mirrored is as for lora_init. */
+static void IRAM_ATTR lora_tx_packet(const uint8_t symbols[LORA_DATA], int32_t cfo, bool mirrored) {
     enum { UP, DOWN, QUARTER };
     /* In 1/65536 steps: 4 MHz and 812.5 kHz. 1/256 of a bin is 49.6 Hz. */
-    const int32_t centre = 6710886 + cfo * 832 / 10, width = 1363149;
+    const int32_t centre = 6710886 + cfo * 832 / 10, width = mirrored ? -1363149 : 1363149;
     static uint8_t value[LORA_PREAMBLE + 7 + LORA_DATA], kind[sizeof(value)];
     unsigned n = LORA_PREAMBLE;
     memset(value, 0, sizeof(value));

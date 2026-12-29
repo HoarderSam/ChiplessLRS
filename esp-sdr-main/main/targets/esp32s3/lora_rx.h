@@ -21,13 +21,14 @@ typedef struct {
 uint32_t lora_rx_scratch(unsigned sf);
 
 /* Decode up to max packets from n signed (I, -Q) byte pairs at 2 MS/s. Returns the number
- * found, including those with failed codewords. scratch must be 16-byte aligned. */
-unsigned lora_rx_decode(const int8_t *iq, uint32_t n, unsigned sf, lora_packet_t *out, unsigned max,
-                        void *scratch);
+ * found, including those with failed codewords. mirrored: the chirps run the other way, see
+ * elrs_mirrored in elrs_link.h. scratch must be 16-byte aligned. */
+unsigned lora_rx_decode(const int8_t *iq, uint32_t n, unsigned sf, bool mirrored, lora_packet_t *out,
+                        unsigned max, void *scratch);
 
 /* Fast path for a packet whose time is known to about two symbols. lora_rx_init prepares the
  * same scratch memory once, lora_rx_track then decodes one packet whose preamble begins near
  * sample `expected`. cfo is not measured. Returns false when no frame is there. */
 typedef struct lora_rx lora_rx_t;
-lora_rx_t *lora_rx_init(unsigned sf, void *scratch);
+lora_rx_t *lora_rx_init(unsigned sf, bool mirrored, void *scratch);
 bool lora_rx_track(lora_rx_t *r, const int8_t *iq, uint32_t n, int32_t expected, lora_packet_t *p);

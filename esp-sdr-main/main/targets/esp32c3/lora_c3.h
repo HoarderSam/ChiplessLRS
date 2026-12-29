@@ -23,7 +23,9 @@ typedef struct {
     int16_t level;            /* signal strength in 1/16 dB: the size in ADC counts less the gain */
 } lora_packet_t;
 
-void lora_init(void);
+/* mirrored: the chirps run the other way, see elrs_mirrored. Times and carrier offsets keep their
+ * meaning. */
+void lora_init(bool mirrored);
 /* 10 log10(v) in 1/16 dB, within 0.3 dB. v must not be 0. */
 int32_t lora_decibel(uint32_t v);
 /* Is a preamble in this short record? If so, *boundary is the start of one of its symbols, off by

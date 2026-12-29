@@ -155,7 +155,8 @@ static bool follow_acquire(follow_t *f, int64_t end) {
             if (f->failed > 100) return false;
             continue;
         }
-        unsigned found = lora_rx_decode((const int8_t *)f->wide, 80000, f->sf, packets, 8, f->scratch);
+        unsigned found = lora_rx_decode((const int8_t *)f->wide, 80000, f->sf, elrs_mirrored(f->uid), packets, 8,
+                                        f->scratch);
         for (unsigned i = 0; i < found; i++) {
             const lora_packet_t *p = &packets[i];
             const uint8_t *d = p->data;
@@ -212,7 +213,7 @@ static void follow_rf_done(void *arg) {
 static bool follow_track(follow_t *f, int64_t end, unsigned pairs) {
     unsigned missed = 0;
     int64_t heard = esp_timer_get_time();
-    lora_rx_t *rx = lora_rx_init(f->sf, f->scratch);
+    lora_rx_t *rx = lora_rx_init(f->sf, elrs_mirrored(f->uid), f->scratch);
     ring_config_t c = {.mode = RING_MODE_IQ, .rate = 6, .iq_dec = 8, .iq_bits = 8, .iq_shift = 6,
                        .iq_rot = true, .iq_buffer = f->narrow, .iq_pairs = pairs,
                        .rf_done = follow_rf_done, .rf_done_arg = f, .keep_input = f->automatic};

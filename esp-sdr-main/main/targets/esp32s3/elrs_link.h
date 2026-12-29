@@ -8,6 +8,10 @@
 #define ELRS_SYNC_CHANNEL 41
 #define ELRS_CHANNELS     12
 
+/* A transmitter whose UID ends in an even byte sends its chirps the other way round, up for down
+ * (invertIQ in ExpressLRS), and expects the same of telemetry. Bind mode never does this. The
+ * decoders call such a signal mirrored. */
+static inline bool elrs_mirrored(const uint8_t uid[4]) { return !(uid[3] & 1); }
 /* uid is bytes 2 to 5 of the binding UID. Channel n is at 2400.4 + n MHz. */
 void elrs_hop_sequence(const uint8_t uid[4], uint8_t sequence[ELRS_HOPS]);
 /* -1 for a wrong CRC, else 0, or the 1-based slot in the dwell that an RC packet is keyed with. */

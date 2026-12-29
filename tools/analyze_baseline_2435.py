@@ -276,7 +276,8 @@ def main():
         "even_bytes": bool(size % 2 == 0),
         "expected_bytes_per_part": 20_000_000,
         "part_sizes_bytes": [pp["size_bytes"] for pp in parts],
-        "size_matches_expected": bool(all(pp["size_bytes"] == 20_000_000 for pp in parts)),
+        "size_matches_expected": bool(all(pp["size_bytes"] % 20_000_000 == 0 for pp in parts)),
+        "size_check_note": "каждая часть кратна 20_000_000 байт (стандартный кусок 20 Мбайт или один файл 80 Мбайт)",
         "text_like_fraction": float(np.mean(((raw.view(np.uint8) >= 32) &
                                               (raw.view(np.uint8) <= 126)))),
         "I_mean_counts": _Imean, "Q_mean_counts": _Qmean,

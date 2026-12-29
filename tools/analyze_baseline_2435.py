@@ -848,7 +848,7 @@ def write_report(outdir, R):
     _medw = float(np.median(_bw)) if _bw else float("nan")
     _frac_narrow = float(np.mean([w <= 4.0 for w in _bw])) if _bw else 0.0
     if _b_all and _frac_narrow >= 0.5:
-        b_shape_txt = (f"Спектры этих событий в данном захвате узкие: ширина по −10 дБ медианно {_medw:.2f} МГц внутри окна "
+        b_shape_txt = (f"Спектры одиночных событий класса B в данном захвате узкие: ширина по −10 дБ медианно {_medw:.2f} МГц внутри окна "
                        f"(не плато до края окна, как у baseline-класса B): пакеты занимают разные подполосы окна, "
                        f"центроиды по окну 2427–2444 МГц разбросаны {iso_cen_txt} МГц. График `05_class_spectra.png` показывает "
                        f"профиль одного события-представителя класса B (стартовая метка в легенде), а не общий спектр всех пакетов; "
@@ -863,6 +863,13 @@ def write_report(outdir, R):
                        "ширина и верхний край из этого захвата не видны. Для одиночных центроид по\n"
                        f"окну {iso_cen_txt} МГц смещён обрезкой верха, истинный центр по этому\n"
                        "захвату не локализуется.")
+    if _b_all and _frac_narrow >= 0.5:
+        _btr = [e for e in _b_all if e["class"] == "B_train"]
+        _btrw = [e["width10_MHz_inwindow"] for e in _btr if np.isfinite(e["width10_MHz_inwindow"])]
+        if _btrw and float(np.median(_btrw)) > 4.0:
+            b_shape_txt += (f" Исключение — события кластеров-поездов ({len(_btr)} шт.): ширина по \u221210 дБ медианно "
+                            f"{float(np.median(_btrw)):.1f} МГц, центроиды {min(e['centroid_2427_2444_MHz'] for e in _btr):.2f}–"
+                            f"{max(e['centroid_2427_2444_MHz'] for e in _btr):.2f} МГц — широкие пакеты на всё окно, как baseline-класс B.")
     if cc:
         c_head = (f"{len(cc['events_ms'])} событий по "
                   f"{min(cc['durations_ms']):.2f}–{max(cc['durations_ms']):.2f} мс с пиком RMS "
@@ -876,9 +883,19 @@ def write_report(outdir, R):
                   + (f"; выбросы оценки пика: {', '.join(_out)}" if _out else "")
                   + f"; самое сильное событие {cc.get('peak_freq_MHz_strongest', 0):.6f} МГц (offset "
                   f"{cc.get('peak_offset_MHz_strongest', 0):+.6f} МГц)")
+        if len(_fr) and _in1 >= max(2, int(round(0.8 * len(_fr)))):
+            c_cluster_txt = "основная масса событий в пределах ~1 кГц от медианы означает один и тот же излучатель;"
+        elif len(_fr):
+            c_cluster_txt = (f"события распадаются на подгруппы по частоте пика: {_in1} из {len(_fr)} у медианы, "
+                             f"остальные — компактными смещёнными группами (см. выбросы выше): несколько излучателей "
+                             f"или перескок оценки пика между соседними максимумами спектра одного сигнала; "
+                             f"по этому файлу не различается;")
+        else:
+            c_cluster_txt = ""
     else:
         c_head = "событий нет"
         c_freq = "—"
+        c_cluster_txt = ""
     _u = [x for x in sub if x.get("u_shape")]
     u_txt = ("U-образный спектр в окне (подъём к обоим краям, провал около 2437 МГц) имеют "
              "подпороговые события: " +
@@ -1017,8 +1034,7 @@ mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГ
 ### Класс C — повторяющийся узкополосный компонент у нижнего края
 {c_head}, спектр которых на ~+31 дБ
 (по кадрам) сосредоточен у 2425.5–2426.5 МГц при плоском остальном окне.
-Точные частоты по событиям ({c_freq}) — основная масса событий в пределах ~1 кГц от медианы означает
-один и тот же излучатель; ширина ~1–1.5 МГц.
+Точные частоты по событиям ({c_freq}) — {c_cluster_txt} ширина ~1–1.5 МГц.
 Старт-событий: {fmt_list(cc.get('events_ms',[]),1)} мс — интервалы нерегулярны
 ({cc.get('spacing_min_ms',0) or 0:.1f}–{cc.get('spacing_max_ms',0) or 0:.1f} мс, среднее {cc.get('spacing_mean_ms',0) or 0:.1f} мс). Формально та же видимая частота могла бы быть alias сигнала на
 {cc.get('peak_offset_MHz_strongest',0) and (2435+cc.get('peak_offset_MHz_strongest',0)+20):.3f} МГц за краем фильтра;

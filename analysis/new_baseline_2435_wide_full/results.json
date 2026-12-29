@@ -115,7 +115,7 @@
  "format": {
   "even_bytes": true,
   "expected_bytes": 20000000,
-  "size_matches_expected": false,
+  "size_matches_expected": true,
   "text_like_fraction": 0.00514095,
   "I_mean_counts": -1.762477993965149,
   "Q_mean_counts": 4.227467060089111,

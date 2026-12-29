@@ -115,8 +115,14 @@
  ],
  "format": {
   "even_bytes": true,
-  "expected_bytes": 20000000,
-  "size_matches_expected": false,
+  "expected_bytes_per_part": 20000000,
+  "part_sizes_bytes": [
+   20000000,
+   20000000,
+   20000000,
+   20000000
+  ],
+  "size_matches_expected": true,
   "text_like_fraction": 0.0236272,
   "I_mean_counts": -1.7531225681304932,
   "Q_mean_counts": 4.24605131149292,
@@ -3014,6 +3020,32 @@
   "lo10_MHz": 2430.5078125,
   "hi10_MHz": 2431.50390625,
   "note": "верхняя граница у края окна 2445 МГц"
+ },
+ "B_by_width10": {
+  "note": "группировка событий классов B_iso_wide/B_train по фактической ширине по -10 дБ, а не по имени класса: метка B_iso_wide — наследие классификатора и включает узкие пакеты",
+  "narrow_le_4MHz": {
+   "count": 108,
+   "width10_median_MHz": 0.99609375,
+   "centroid_min_MHz": 2430.017224249899,
+   "centroid_max_MHz": 2441.105320990688,
+   "centroid_bins_0p5MHz": {
+    "2430.0": 4,
+    "2431.0": 34,
+    "2435.5": 3,
+    "2441.0": 67
+   }
+  },
+  "wide_gt_4MHz": {
+   "count": 25,
+   "width10_median_MHz": 16.81640625,
+   "centroid_min_MHz": 2435.52540942354,
+   "centroid_max_MHz": 2436.316382110096,
+   "centroid_bins_0p5MHz": {
+    "2435.5": 17,
+    "2436.0": 7,
+    "2436.5": 1
+   }
+  }
  },
  "classC": {
   "events_ms": [

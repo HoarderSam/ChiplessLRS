@@ -274,8 +274,9 @@ def main():
 
     fmt = {
         "even_bytes": bool(size % 2 == 0),
-        "expected_bytes": 20_000_000,
-        "size_matches_expected": bool(size == 20_000_000),
+        "expected_bytes_per_part": 20_000_000,
+        "part_sizes_bytes": [pp["size_bytes"] for pp in parts],
+        "size_matches_expected": bool(all(pp["size_bytes"] == 20_000_000 for pp in parts)),
         "text_like_fraction": float(np.mean(((raw.view(np.uint8) >= 32) &
                                               (raw.view(np.uint8) <= 126)))),
         "I_mean_counts": _Imean, "Q_mean_counts": _Qmean,
@@ -534,6 +535,24 @@ def main():
         elo, ehi, _ = crossing_width(fB, PB)
         R["classB_iso_avg"] = {"lo10_MHz": elo, "hi10_MHz": ehi,
                                "note": "верхняя граница у края окна 2445 МГц"}
+    _b_all_ev = [e for e in events if e["class"] in ("B_iso_wide", "B_train")]
+    def _width_group(ev_list):
+        _w = [(e["centroid_2427_2444_MHz"], e["width10_MHz_inwindow"]) for e in ev_list
+              if np.isfinite(e["width10_MHz_inwindow"])]
+        _bins = {}
+        for _c, _wv in _w:
+            _b = round(float(_c) * 2) / 2
+            _bins[_b] = _bins.get(_b, 0) + 1
+        return {"count": len(ev_list),
+                "width10_median_MHz": float(np.median([x[1] for x in _w])) if _w else None,
+                "centroid_min_MHz": float(min(x[0] for x in _w)) if _w else None,
+                "centroid_max_MHz": float(max(x[0] for x in _w)) if _w else None,
+                "centroid_bins_0p5MHz": {str(k): int(v) for k, v in sorted(_bins.items())}}
+    R["B_by_width10"] = {
+        "note": "группировка событий классов B_iso_wide/B_train по фактической ширине по -10 дБ, а не по имени класса: метка B_iso_wide — наследие классификатора и включает узкие пакеты",
+        "narrow_le_4MHz": _width_group([e for e in _b_all_ev if np.isfinite(e["width10_MHz_inwindow"]) and e["width10_MHz_inwindow"] <= 4.0]),
+        "wide_gt_4MHz": _width_group([e for e in _b_all_ev if np.isfinite(e["width10_MHz_inwindow"]) and e["width10_MHz_inwindow"] > 4.0]),
+    }
     c_ev = [e for e in events if e["class"] == "C_edge_narrow"]
     # точные частоты компоненты C по каждому событию: zero-padded FFT
     if c_ev:
@@ -870,6 +889,17 @@ def write_report(outdir, R):
             b_shape_txt += (f" Исключение — события кластеров-поездов ({len(_btr)} шт.): ширина по \u221210 дБ медианно "
                             f"{float(np.median(_btrw)):.1f} МГц, центроиды {min(e['centroid_2427_2444_MHz'] for e in _btr):.2f}–"
                             f"{max(e['centroid_2427_2444_MHz'] for e in _btr):.2f} МГц — широкие пакеты на всё окно, как baseline-класс B.")
+    _bwR = R.get("B_by_width10", {})
+    _bn = _bwR.get("narrow_le_4MHz", {})
+    _bwg = _bwR.get("wide_gt_4MHz", {})
+    def _bins_txt(_g):
+        _b = _g.get("centroid_bins_0p5MHz", {})
+        _top = sorted(_b.items(), key=lambda kv: -kv[1])[:4]
+        return ", ".join(f"{float(k):.1f} МГц×{v}" for k, v in _top) or "—"
+    b_width_txt = (f"Группировка по фактической ширине по −10 дБ (метка B_iso_wide в CSV — наследие классификатора и включает узкие пакеты): "
+                   f"узкие (≤4 МГц) — {_bn.get('count', 0)} событий, центроиды {_bn.get('centroid_min_MHz') or 0:.2f}–{_bn.get('centroid_max_MHz') or 0:.2f} МГц "
+                   f"(основные бины: {_bins_txt(_bn)}); широкие (>4 МГц) — {_bwg.get('count', 0)} событий, "
+                   f"центроиды {_bwg.get('centroid_min_MHz') or 0:.2f}–{_bwg.get('centroid_max_MHz') or 0:.2f} МГц (основные бины: {_bins_txt(_bwg)}).") if (_bn.get("count") or _bwg.get("count")) else ""
     if cc:
         c_head = (f"{len(cc['events_ms'])} событий по "
                   f"{min(cc['durations_ms']):.2f}–{max(cc['durations_ms']):.2f} мс с пиком RMS "
@@ -915,6 +945,19 @@ def write_report(outdir, R):
     else:
         limit1_txt = (f"- Один файл, {R['input']['duration_s']:.2f} с. Периодичности длиннее окна "
                       f"не проверяются; остальные части того же захвата могут изменить картину повторов.")
+    _clipI = f_["clip_I_eq127"] + f_["clip_I_eqm128"]
+    _clipQ = f_["clip_Q_eq127"] + f_["clip_Q_eqm128"]
+    _clipN = _clipI + _clipQ
+    _clipTot = 2 * R["input"]["complex_samples"]
+    _clipBase = (f"|I|≤{f_['max_abs_I_counts']:.0f}, |Q|≤{f_['max_abs_Q_counts']:.0f} отсч.; "
+                 f"отсчётов на границах шкалы ±127/−128: I {_clipI}, Q {_clipQ} из {_clipTot:,}")
+    if _clipN == 0:
+        clip_txt = f"нет: {_clipBase}"
+    elif _clipN / _clipTot < 1e-5:
+        clip_txt = (f"единичные отсчёты у границ шкалы (доля {_clipN / _clipTot:.1e}), "
+                    f"систематического клиппинга нет, но формально не ноль: {_clipBase}")
+    else:
+        clip_txt = (f"заметное число отсчётов на границах шкалы (доля {_clipN / _clipTot:.1e}) — возможен клиппинг: {_clipBase}")
     _cond = R["input"].get("condition")
     if _cond:
         _cond_txt = f" Условия захвата (по сообщению пользователя): {_cond}."
@@ -947,7 +990,7 @@ def write_report(outdir, R):
 | Текстовый это файл? | Нет: доля байт в printable-ASCII ≈ {f_['text_like_fraction']*100:.1f}%; это бинарный CS8, `.txt` — артефакт загрузки |
 | Порядок байт | чередование I,Q (signed 8-bit), как в `hackrf_transfer` CS8. Доказательства выравнивания в п.5 |
 | DC offset | I ср. {f_['I_mean_counts']:.2f}, Q ср. {f_['Q_mean_counts']:.2f} отсч.; модуль вектора {f_['dc_offset_counts']:.2f} отсч. ({f_['dc_offset_dbfs']:.1f} dBFS) — всплеск в нулевом бине |
-| Перегрузка/клиппинг | нет: |I|≤{f_['max_abs_I_counts']:.0f}, |Q|≤{f_['max_abs_Q_counts']:.0f} отсч.; отсчётов ±127/−128: I {f_['clip_I_eq127']+f_['clip_I_eqm128']}, Q {f_['clip_Q_eq127']+f_['clip_Q_eqm128']} из {2*R['input']['complex_samples']:,} |
+| Перегрузка/клиппинг | {clip_txt} |
 | Баланс I/Q | std(Q)/std(I) после снятия DC = {f_['std_ratio_Q_over_I']:.4f}; corr(I,Q)={f_['corr_IQ']:.3f} |
 | Общий RMS | {lv['overall_rms_dbfs']:.1f} dBFS; медиана 1-мс блоков {lv['rms_1ms_median_dbfs']:.1f} dBFS, max {lv['rms_1ms_max_dbfs']:.1f} dBFS |
 | Тихий фон (блоки 1 мс < −40 dBFS) | AC-RMS {lv['quiet_ac_rms_counts']:.2f} отсч. комплексного ({lv['quiet_ac_rms_dbfs']:.1f} dBFS), доля таких блоков {lv['quiet_frac_1ms_blocks']*100:.0f}% — фон на уровне долей LSB, т.е. близко к шуму квантования CS8 |
@@ -1029,7 +1072,7 @@ mean-PSD до +28 дБ над median-полом в полосе 2432–2442 МГ
 
 ### Класс B — короткие пакеты (классификация по критериям раздела 2)
 Одиночные: {iso_txt}. Кластеры-поезда (зазоры ≤2 мс между соседними пакетами, не менее 4 событий): {clusters_txt}.
-{b_shape_txt}
+{b_shape_txt} {b_width_txt}
 
 ### Класс C — повторяющийся узкополосный компонент у нижнего края
 {c_head}, спектр которых на ~+31 дБ

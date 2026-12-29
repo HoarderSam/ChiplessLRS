@@ -27,6 +27,11 @@ endif()
 if(IDF_TARGET STREQUAL "esp32c2")
     list(APPEND sources "${target_dir}/heap_guard.c")
 endif()
+if(IDF_TARGET STREQUAL "esp32")
+    # Classic ESP32 uses the portable DSSS/IQ10 headers directly.  The legacy
+    # hotrc_rx GFSK state machine is intentionally not linked into this target.
+    list(APPEND target_includes "../../hotrc_rx/include")
+endif()
 set(probes RING_PROBE)
 set(fragments)
 if(NOT IDF_TARGET STREQUAL "esp32s3")

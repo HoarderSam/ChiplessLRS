@@ -33,8 +33,17 @@ static struct {
     char line[COMMAND_SIZE];
     size_t used;
     bool overflow;
-    int64_t last_byte;
+    bool skip_lf; /* CRLF is one terminator, including during HotRC stop polling */
+    int64_t last_byte; /* activity timestamp for idle jobs, not a line timeout */
 } input[BURST_SERIAL_COUNT];
+
+/* A CR-terminated command may have its LF in the UART buffer already. Consume
+ * that LF without treating it as a new command or as a HotRC stop request. */
+static bool discard_lf_after_cr(unsigned port, char ch) {
+    if (!input[port].skip_lf) return false;
+    input[port].skip_lf = false;
+    return ch == '\n';
+}
 
 /* Transport commands are consumed here for every receiver backend. The ACK
  * is completely transmitted at the old rate before changing UART0. The rate
@@ -130,8 +139,9 @@ bool burst_serial_stop_requested(void) {
     char c;
     bool stopped = false;
     for (unsigned j = 0; j < 128 && read_port(active_port, &c, 1) == 1; j++) {
+        if (discard_lf_after_cr(active_port, c)) continue;
         stopped = true;
-        if (c == '\n') break;
+        if (c == '\r' || c == '\n') break;
     }
     return stopped;
 }
@@ -140,23 +150,24 @@ int burst_serial_poll_line(char *line, size_t capacity) {
     for (unsigned j = 0; j < BURST_SERIAL_COUNT; ++j) {
         unsigned port = (next_port + j) % BURST_SERIAL_COUNT;
         int64_t now = esp_timer_get_time();
-        if (now - input[port].last_byte > 3000000) {
-            input[port].used = 0;
-            input[port].overflow = false;
-        }
-        /* Bound polling so an unterminated command cannot starve the peer. */
+        /* Bound polling so an unterminated command cannot starve the peer.
+         * Do not discard partial input because of inter-byte delays: terminal
+         * users can pause between keystrokes. */
         for (unsigned k = 0; k < COMMAND_SIZE; ++k) {
             char ch;
             if (read_port(port, &ch, 1) != 1) break;
             input[port].last_byte = now;
-            if (ch == '\r') continue;
-            if (ch != '\n') {
+            if (discard_lf_after_cr(port, ch)) continue;
+            if (ch != '\r' && ch != '\n') {
                 if (input[port].used < COMMAND_SIZE - 1)
                     input[port].line[input[port].used++] = ch;
                 else
                     input[port].overflow = true;
                 continue;
             }
+            if (ch == '\r') input[port].skip_lf = true;
+            /* CR and LF both terminate a command. For CRLF, the following LF
+             * is consumed by discard_lf_after_cr(), not treated as new input. */
             size_t used = input[port].used;
             bool overflow = input[port].overflow;
             input[port].used = 0;

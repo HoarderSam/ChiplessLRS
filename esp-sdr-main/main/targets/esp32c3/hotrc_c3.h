@@ -23,8 +23,6 @@
 #define HOTRC_C3_MAX_BITS       1600u
 #define HOTRC_C3_MIN_AVG          80u
 #define HOTRC_C3_FREQ_MHZ       2441
-#define HOTRC_C3_TDMA_WAKE_US  49750u
-#define HOTRC_C3_TDMA_RESET_US 250000u
 #define HOTRC_C3_DUPLICATE_WINDOW_US 10000u
 
 /* Packed-C3 IQ adapter for the portable DSP. It performs exactly the same
@@ -102,8 +100,8 @@ static bool hotrc_c3_is_duplicate(const hotrc_dsss_frame_t *last,
     if (last_air_us <= 0) return false;
     int64_t delta = (cur_air_us >= last_air_us)
         ? cur_air_us - last_air_us : last_air_us - cur_air_us;
-    /* Live packets are about 59.75 ms apart. A shorter window rejects
-     * overlapping captures of the same packet without hiding normal repeats. */
+    /* Suppress only a short overlapping decode window. This is not a
+     * transmitter-period assumption; the actual HotRC period is still unknown. */
     return delta <= HOTRC_C3_DUPLICATE_WINDOW_US &&
            hotrc_c3_same_payload(last, cur);
 }
@@ -118,9 +116,7 @@ static void hotrc_c3_run(void) {
     uint32_t iq_ok_cnt = 0;
     int16_t iq_peak = 0;
     uint32_t iq_mean = 0;
-    int64_t last_pkt_us = 0;       /* TDMA reference; may be reset */
-    int64_t last_valid_air_us = 0; /* last unique frame for dt */
-    int64_t last_seen_air_us = 0;  /* duplicate history; never reset by TDMA */
+    int64_t last_frame_air_us = 0; /* last accepted frame, for dt/duplicates */
     hotrc_dsss_frame_t last_frame;
     bool have_last_frame = false;
 
@@ -145,22 +141,10 @@ static void hotrc_c3_run(void) {
         int64_t now_us = esp_timer_get_time();
         uint32_t now_ms = (uint32_t)(now_us / 1000ULL);
 
-        /* The live captures show a 59.75 ms superframe. After a valid frame,
-         * sleep through the dead gap and resume searching shortly before the
-         * next expected frame. This avoids spending the single C3 core on
-         * noise while retaining a wide window for timing error. */
-        if (last_pkt_us > 0) {
-            int64_t elapsed_us = now_us - last_pkt_us;
-            if (elapsed_us < 0) {
-                last_pkt_us = 0;
-            } else if (elapsed_us < HOTRC_C3_TDMA_WAKE_US) {
-                vTaskDelay(1);
-                continue;
-            } else if (elapsed_us > HOTRC_C3_TDMA_RESET_US) {
-                last_pkt_us = 0;
-            }
-        }
-
+        /* C3 snapshots have gaps and the CPU cannot read the SRAM while the
+         * dump engine owns it. Do not sleep between snapshots based on an
+         * assumed packet period: a short snapshot can otherwise miss every
+         * frame. Keep taking bounded bursts and let the decoder find them. */
         capture_t cap;
 
         /* capture_run() uses the C3 two-bank dump engine. Apply the same
@@ -217,32 +201,26 @@ static void hotrc_c3_run(void) {
                 hotrc_dsss_frame_t frame;
                 if (hotrc_dsss_find_frame(bits, nbits, &frame,
                                           &crc_fail_count)) {
-                    /* 1 bit = 1 us at the 1 Mbps air rate. Use the estimated
-                     * on-air header position, not the later CPU decode time,
-                     * for dt and TDMA tracking. */
+                    /* 1 bit = 1 us at the 1 Mbps air rate. The capture start
+                     * and the header offset provide a consistent timestamp;
+                     * CPU decode time is deliberately not used for dt. */
                     int64_t frame_air_us = cap.start_us + (int64_t)frame.base_bit;
                     bool duplicate = have_last_frame &&
                         hotrc_c3_is_duplicate(&last_frame, &frame,
-                                              last_seen_air_us, frame_air_us);
-
-                    /* Keep duplicate history independent of TDMA resets. */
-                    last_frame = frame;
-                    last_seen_air_us = frame_air_us;
-                    have_last_frame = true;
+                                              last_frame_air_us, frame_air_us);
 
                     if (duplicate) {
+                        /* Do not slide the duplicate window forward: repeated
+                         * decodes of one packet must not make it look new. */
                         dup_count++;
                     } else {
                         long dt_ms = 0;
-                        if (last_valid_air_us > 0 && frame_air_us >= last_valid_air_us) {
-                            dt_ms = (long)((frame_air_us - last_valid_air_us) / 1000LL);
+                        if (last_frame_air_us > 0 && frame_air_us >= last_frame_air_us) {
+                            dt_ms = (long)((frame_air_us - last_frame_air_us) / 1000LL);
                         }
-                        if (last_valid_air_us == 0 || frame_air_us > last_valid_air_us) {
-                            last_valid_air_us = frame_air_us;
-                        }
-                        if (last_pkt_us == 0 || frame_air_us >= last_pkt_us) {
-                            last_pkt_us = frame_air_us;
-                        }
+                        last_frame = frame;
+                        last_frame_air_us = frame_air_us;
+                        have_last_frame = true;
                         pkt_count++;
 
                         char sync_str[16] = "";

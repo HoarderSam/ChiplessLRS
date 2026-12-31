@@ -2,6 +2,11 @@
 
 #include <string.h>
 
+#if defined(ESP_PLATFORM)
+/* Implemented by the ESP-SDR target receiver using its target tune path. */
+extern int hotrc_esp_sdr_retune(unsigned frequency_mhz) __attribute__((weak));
+#endif
+
 static int sdr_backend_init(void *user_ctx, const hotrc_protocol_config_t *proto)
 {
     hotrc_wifi_sdr_ctx_t *ctx = (hotrc_wifi_sdr_ctx_t *)user_ctx;
@@ -23,19 +28,42 @@ static int sdr_backend_init(void *user_ctx, const hotrc_protocol_config_t *proto
 
     ctx->current_channel = HOTRC_V3_BIND_CHANNEL;
     ctx->has_packet = false;
+    int rc = hotrc_gfsk_init(&ctx->demod, &gcfg);
+    if (rc != 0) {
+        ctx->initialized = false;
+        return rc;
+    }
+    ctx->demod.rf_channel = ctx->current_channel;
     ctx->initialized = true;
-    return hotrc_gfsk_init(&ctx->demod, &gcfg);
+    return 0;
 }
 
 static int sdr_backend_set_channel(void *user_ctx, uint8_t rf_channel)
 {
     hotrc_wifi_sdr_ctx_t *ctx = (hotrc_wifi_sdr_ctx_t *)user_ctx;
-    if (!ctx) {
+    if (!ctx || !ctx->initialized) {
         return -1;
     }
+
+    const uint32_t frequency_mhz = HOTRC_V3_CHANNEL_BASE_MHZ + (uint32_t)rf_channel;
+    int rc = -1;
+    if (ctx->retune) {
+        rc = ctx->retune(ctx->retune_ctx, frequency_mhz);
+    }
+#if defined(ESP_PLATFORM)
+    else if (hotrc_esp_sdr_retune) {
+        rc = hotrc_esp_sdr_retune((unsigned)frequency_mhz);
+    }
+#endif
+    if (rc != 0) {
+        /* Do not claim a channel change when the LO was not retuned. */
+        return rc;
+    }
+
     ctx->current_channel = rf_channel;
     ctx->demod.rf_channel = rf_channel;
-    /* Hardware LO retune hook goes here when integrated with ESP-SDR PHY driver. */
+    ctx->has_packet = false;
+    hotrc_gfsk_reset(&ctx->demod);
     return 0;
 }
 
@@ -83,6 +111,17 @@ int hotrc_wifi_sdr_backend_init(hotrc_wifi_sdr_ctx_t *ctx,
     out_backend->poll_packet = sdr_backend_poll_packet;
     out_backend->deinit      = sdr_backend_deinit;
     return 0;
+}
+
+void hotrc_wifi_sdr_backend_set_retune(hotrc_wifi_sdr_ctx_t *ctx,
+                                       hotrc_wifi_sdr_retune_fn retune,
+                                       void *user_ctx)
+{
+    if (!ctx) {
+        return;
+    }
+    ctx->retune = retune;
+    ctx->retune_ctx = user_ctx;
 }
 
 void hotrc_wifi_sdr_set_sync_word(hotrc_wifi_sdr_ctx_t *ctx, uint32_t sync_word)

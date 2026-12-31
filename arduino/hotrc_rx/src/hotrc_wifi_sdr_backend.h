@@ -30,6 +30,8 @@ extern "C" {
  *   hotrc_wifi_sdr_feed_iq(&sdr, iq_buf, pair_count, now_ms);
  */
 
+typedef int (*hotrc_wifi_sdr_retune_fn)(void *user_ctx, uint32_t frequency_mhz);
+
 typedef struct {
     hotrc_gfsk_demod_t demod;
     uint8_t            current_channel;
@@ -38,16 +40,31 @@ typedef struct {
     uint32_t           sample_rate_hz;
     uint32_t           symbol_rate_bps;
     bool               initialized;
+    void              *retune_ctx;
+    hotrc_wifi_sdr_retune_fn retune;
 } hotrc_wifi_sdr_ctx_t;
 
 /**
  * Initialize the WiFi-SDR backend context and populate `out_backend`.
- * Defaults to HotRC DS600 V3 BIND SyncWord (0x12345678) and channel 0x21 (2435 MHz).
+ * Defaults to HotRC DS600 V3 BIND SyncWord (0x12345678) and the HOTRC_V3_BIND_CHANNEL
+ * software channel (0x1D / conditional 2431 MHz); RF validation is still pending.
  */
 int hotrc_wifi_sdr_backend_init(hotrc_wifi_sdr_ctx_t *ctx,
                                 hotrc_rf_backend_t *out_backend,
                                 uint32_t sample_rate_hz,
                                 uint32_t symbol_rate_bps);
+
+/**
+ * Override the ESP-SDR LO retune adapter (useful for host tests and other
+ * ESP-SDR targets). The callback receives the absolute LO in MHz. If no
+ * override is installed on ESP-IDF, the target's hotrc_esp_sdr_retune() hook
+ * is used. The target adapter must serialize retuning with capture activity.
+ * A missing retune adapter is an error, not a successful software-only channel
+ * change.
+ */
+void hotrc_wifi_sdr_backend_set_retune(hotrc_wifi_sdr_ctx_t *ctx,
+                                       hotrc_wifi_sdr_retune_fn retune,
+                                       void *user_ctx);
 
 /**
  * Switch the active 32-bit SyncWord (e.g. from BIND 0x12345678 to TX SyncWord).

@@ -2,6 +2,22 @@
 
 #include <string.h>
 
+/*
+ * Candidate channel set recovered from the saved SPI H-register dump.
+ * This is deliberately opt-in: the offline review did not establish a unique
+ * over-air hop order, direction, or RF dwell time. The 60 ms value is an SPI
+ * observation and must not be interpreted as validated FHSS timing.
+ */
+const hotrc_protocol_config_t hotrc_ds600_v3_protocol = {
+    .configured = true,
+    .hop_count = HOTRC_V3_HOP_COUNT,
+    .hop_channels = {
+        0x09, 0x45, 0x13, 0x4F, 0x1D, 0x59,
+        0x27, 0x63, 0x31, 0x6D, 0x3B, 0x72
+    },
+    .hop_interval_ms = HOTRC_V3_HOP_INTERVAL_MS
+};
+
 static void set_state(hotrc_rx_t *rx, hotrc_link_state_t next)
 {
     if (rx->state == next) {
@@ -110,6 +126,7 @@ void hotrc_rx_default_config(hotrc_rx_config_t *cfg)
         return;
     }
     memset(cfg, 0, sizeof(*cfg));
+    /* Keep RF hopping opt-in; assign hotrc_ds600_v3_protocol explicitly. */
     cfg->bind_gpio = HOTRC_DEFAULT_BIND_GPIO;
     cfg->failsafe_timeout_ms = HOTRC_DEFAULT_FAILSAFE_MS;
     cfg->bind_timeout_ms = HOTRC_DEFAULT_BIND_TIMEOUT_MS;
@@ -187,7 +204,6 @@ bool hotrc_rx_process_packet(hotrc_rx_t *rx, const hotrc_raw_packet_t *pkt, uint
         if (rx->state == HOTRC_STATE_BINDING) {
             /* Bind accepted — transition to searching/linked on next control frame */
             rx->last_rx_ms = now_ms;
-            rx->last_hop_ms = now_ms;
             rx->packet_count++;
             set_state(rx, HOTRC_STATE_LINKED);
             return true;
@@ -204,7 +220,6 @@ bool hotrc_rx_process_packet(hotrc_rx_t *rx, const hotrc_raw_packet_t *pkt, uint
     rx->channels.valid = true;
 
     rx->last_rx_ms = now_ms;
-    rx->last_hop_ms = now_ms;
     rx->packet_count++;
 
     set_state(rx, HOTRC_STATE_LINKED);
@@ -213,6 +228,54 @@ bool hotrc_rx_process_packet(hotrc_rx_t *rx, const hotrc_raw_packet_t *pkt, uint
         rx->cfg.on_channels(&rx->channels, rx->cfg.cb_user_ctx);
     }
     return true;
+}
+
+/*
+ * Service the receiver-side hop schedule independently of packet reception.
+ * Packet arrival must not reset this schedule: a packet timestamp describes
+ * reception, not a validated transmitter hop boundary. Deadlines are absolute
+ * so a late poll does not accumulate one-interval-per-poll timing drift.
+ */
+static void service_hop(hotrc_rx_t *rx, uint32_t now_ms)
+{
+    const hotrc_protocol_config_t *proto = &rx->cfg.protocol;
+    if (rx->state == HOTRC_STATE_BINDING ||
+        !proto->configured || proto->hop_count == 0 ||
+        proto->hop_count > HOTRC_MAX_HOP_CHANNELS ||
+        proto->hop_interval_ms == 0 ||
+        !rx->cfg.backend || !rx->cfg.backend->set_channel) {
+        return;
+    }
+
+    const uint32_t interval = proto->hop_interval_ms;
+    if (!rx->hop_started) {
+        /* Force the first attempt even when now_ms is near uint32_t wrap. */
+        rx->hop_started = true;
+        rx->hop_idx = 0;
+        rx->next_hop_ms = now_ms;
+    }
+
+    if ((int32_t)(now_ms - rx->next_hop_ms) < 0) {
+        return;
+    }
+
+    /* Include every elapsed interval when a poll was delayed. */
+    const uint32_t steps = (now_ms - rx->next_hop_ms) / interval + 1u;
+    const uint32_t offset = (steps - 1u) % proto->hop_count;
+    const uint8_t selected =
+        (uint8_t)((rx->hop_idx + offset) % proto->hop_count);
+
+    if (rx->cfg.backend->set_channel(rx->cfg.backend->user_ctx,
+                                     proto->hop_channels[selected]) != 0) {
+        /* Retry the same channel at the next interval; do not skip it. */
+        rx->hop_idx = selected;
+        rx->next_hop_ms = now_ms + interval;
+        return;
+    }
+
+    rx->hop_idx = (uint8_t)((selected + 1u) % proto->hop_count);
+    rx->last_hop_ms = now_ms;
+    rx->next_hop_ms += steps * interval;
 }
 
 bool hotrc_rx_poll(hotrc_rx_t *rx, uint32_t now_ms)
@@ -248,19 +311,7 @@ bool hotrc_rx_poll(hotrc_rx_t *rx, uint32_t now_ms)
         }
     }
 
-    /* FHSS channel hopping hook (active once protocol hop table is populated) */
-    if (!got_frame &&
-        rx->cfg.protocol.configured &&
-        rx->cfg.protocol.hop_count > 0 &&
-        rx->cfg.protocol.hop_interval_ms > 0 &&
-        rx->cfg.backend && rx->cfg.backend->set_channel) {
-        if ((now_ms - rx->last_hop_ms) >= rx->cfg.protocol.hop_interval_ms) {
-            rx->last_hop_ms = now_ms;
-            rx->hop_idx = (uint8_t)((rx->hop_idx + 1) % rx->cfg.protocol.hop_count);
-            rx->cfg.backend->set_channel(rx->cfg.backend->user_ctx,
-                                         rx->cfg.protocol.hop_channels[rx->hop_idx]);
-        }
-    }
+    service_hop(rx, now_ms);
 
     return got_frame;
 }

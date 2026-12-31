@@ -97,6 +97,17 @@ static void prepare_rx(void) {
     rx_ready = true;
 }
 
+/* Called by hotrc_wifi_sdr_backend for an actual receive-LO retune. */
+int hotrc_esp_sdr_retune(unsigned mhz) {
+    if (!frequency_valid(mhz)) {
+        return -1;
+    }
+    frequency_mhz = mhz;
+    rx_ready = false;
+    prepare_rx();
+    return rx_ready ? 0 : -1;
+}
+
 #include "burst_capture.h"
 static portMUX_TYPE capture_mux = portMUX_INITIALIZER_UNLOCKED;
 static bool acquire_iq(unsigned n, unsigned divider, unsigned *capture_us) {

@@ -1,0 +1,354 @@
+{
+  "fs_Hz": 4000000.0,
+  "expected_offset_MHz": -0.236,
+  "files": [
+    {
+      "center_MHz": 2411.0,
+      "filename": "narrow_2411MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.059,
+        3.857
+      ],
+      "bursts_total": 33,
+      "bursts_near_expected": 29,
+      "offset_median_MHz": -0.23854569988907315,
+      "offset_sd_kHz": 0.3636430204767008,
+      "gap_median_ms": 59.903999999999996,
+      "period_fit": {
+        "P_ms": 59.74887064186623,
+        "a_ms": 32.620265300953854,
+        "resid_sd_ms": 0.07861183163436893,
+        "n": 29,
+        "cycles_missing": 3
+      },
+      "mean_psd_peak_offset_MHz": -0.2384349151252536,
+      "mean_psd_peak_dB": 25.62885093688965,
+      "median_psd_peak_offset_MHz": 1.3299721982402843,
+      "median_psd_peak_dB": 0.32598304748535156
+    },
+    {
+      "center_MHz": 2421.0,
+      "filename": "narrow_2421MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.062,
+        3.86
+      ],
+      "bursts_total": 58,
+      "bursts_near_expected": 29,
+      "offset_median_MHz": -0.23637042213522363,
+      "offset_sd_kHz": 0.2805662268457781,
+      "gap_median_ms": 59.903999999999996,
+      "period_fit": {
+        "P_ms": 59.75417008598764,
+        "a_ms": 26.238638924549083,
+        "resid_sd_ms": 0.6213324060069053,
+        "n": 29,
+        "cycles_missing": 5
+      },
+      "mean_psd_peak_offset_MHz": -0.23633984164007416,
+      "mean_psd_peak_dB": 23.222911834716797,
+      "median_psd_peak_offset_MHz": -0.7151424249750562,
+      "median_psd_peak_dB": 0.2587928771972656
+    },
+    {
+      "center_MHz": 2431.0,
+      "filename": "narrow_2431MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.061,
+        3.847
+      ],
+      "bursts_total": 44,
+      "bursts_near_expected": 34,
+      "offset_median_MHz": -0.23407327217864804,
+      "offset_sd_kHz": 0.2758283978453574,
+      "gap_median_ms": 59.64800000000014,
+      "period_fit": {
+        "P_ms": 59.758692131398,
+        "a_ms": 12.042756302520905,
+        "resid_sd_ms": 0.0773964704241411,
+        "n": 34,
+        "cycles_missing": 0
+      },
+      "mean_psd_peak_offset_MHz": -0.23411894374294207,
+      "mean_psd_peak_dB": 30.82437515258789,
+      "median_psd_peak_offset_MHz": -1.3328771741653327,
+      "median_psd_peak_dB": 0.3362598419189453
+    },
+    {
+      "center_MHz": 2441.0,
+      "filename": "narrow_2441MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.054,
+        3.846
+      ],
+      "bursts_total": 33,
+      "bursts_near_expected": 32,
+      "offset_median_MHz": -0.23859379852365237,
+      "offset_sd_kHz": 0.3952655711517101,
+      "gap_median_ms": 59.64800000000014,
+      "period_fit": {
+        "P_ms": 59.74319869962922,
+        "a_ms": 56.719996090388605,
+        "resid_sd_ms": 0.07774303325422614,
+        "n": 32,
+        "cycles_missing": 1
+      },
+      "mean_psd_peak_offset_MHz": -0.23843534807383548,
+      "mean_psd_peak_dB": 30.45050811767578,
+      "median_psd_peak_offset_MHz": 0.05072677584030316,
+      "median_psd_peak_dB": 0.22623634338378906
+    },
+    {
+      "center_MHz": 2451.0,
+      "filename": "narrow_2451MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.057,
+        3.85
+      ],
+      "bursts_total": 33,
+      "bursts_near_expected": 29,
+      "offset_median_MHz": -0.23644748890365008,
+      "offset_sd_kHz": 0.2754264103289501,
+      "gap_median_ms": 59.903999999999996,
+      "period_fit": {
+        "P_ms": 59.74681390942328,
+        "a_ms": 50.79769037388902,
+        "resid_sd_ms": 0.07916047895159102,
+        "n": 29,
+        "cycles_missing": 4
+      },
+      "mean_psd_peak_offset_MHz": -0.23629448826613952,
+      "mean_psd_peak_dB": 30.818113327026367,
+      "median_psd_peak_offset_MHz": -0.757534182688687,
+      "median_psd_peak_dB": 0.20313644409179688
+    },
+    {
+      "center_MHz": 2461.0,
+      "filename": "narrow_2461MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.053,
+        3.855
+      ],
+      "bursts_total": 50,
+      "bursts_near_expected": 29,
+      "offset_median_MHz": -0.23438126553810434,
+      "offset_sd_kHz": 0.3467916298387632,
+      "gap_median_ms": 59.903999999999996,
+      "period_fit": {
+        "P_ms": 59.75062482399827,
+        "a_ms": 41.17887349354472,
+        "resid_sd_ms": 0.2726703150924876,
+        "n": 29,
+        "cycles_missing": 4
+      },
+      "mean_psd_peak_offset_MHz": -0.23433008067513583,
+      "mean_psd_peak_dB": 25.85671043395996,
+      "median_psd_peak_offset_MHz": -1.4072440790750989,
+      "median_psd_peak_dB": 0.25966835021972656
+    },
+    {
+      "center_MHz": 2471.0,
+      "filename": "narrow_2471MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.057,
+        3.849
+      ],
+      "bursts_total": 33,
+      "bursts_near_expected": 31,
+      "offset_median_MHz": -0.2383974580152426,
+      "offset_sd_kHz": 0.34593603034049897,
+      "gap_median_ms": 59.903999999999996,
+      "period_fit": {
+        "P_ms": 59.75906528175963,
+        "a_ms": 27.655002490952597,
+        "resid_sd_ms": 0.0759420975450829,
+        "n": 31,
+        "cycles_missing": 2
+      },
+      "mean_psd_peak_offset_MHz": -0.2382567419208499,
+      "mean_psd_peak_dB": 31.220308303833008,
+      "median_psd_peak_offset_MHz": -1.3826600875181612,
+      "median_psd_peak_dB": 0.26520729064941406
+    },
+    {
+      "center_MHz": 2481.0,
+      "filename": "narrow_2481MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.06,
+        3.857
+      ],
+      "bursts_total": 52,
+      "bursts_near_expected": 34,
+      "offset_median_MHz": -0.23630460696483624,
+      "offset_sd_kHz": 0.3625260879526038,
+      "gap_median_ms": 59.64800000000014,
+      "period_fit": {
+        "P_ms": 59.753294423223835,
+        "a_ms": 11.966171428571506,
+        "resid_sd_ms": 0.07414716959654401,
+        "n": 34,
+        "cycles_missing": 0
+      },
+      "mean_psd_peak_offset_MHz": -0.23621103599725757,
+      "mean_psd_peak_dB": 29.48663330078125,
+      "median_psd_peak_offset_MHz": -1.0896220722206635,
+      "median_psd_peak_dB": 0.250579833984375
+    },
+    {
+      "center_MHz": 2491.0,
+      "filename": "narrow_2491MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.096,
+        3.865
+      ],
+      "bursts_total": 34,
+      "bursts_near_expected": 27,
+      "offset_median_MHz": -0.23415150851360522,
+      "offset_sd_kHz": 0.36229650102363486,
+      "gap_median_ms": 59.903999999999996,
+      "period_fit": {
+        "P_ms": 59.75593189975962,
+        "a_ms": 118.61271511838503,
+        "resid_sd_ms": 0.08060952927808487,
+        "n": 27,
+        "cycles_missing": 5
+      },
+      "mean_psd_peak_offset_MHz": -0.2342297336726915,
+      "mean_psd_peak_dB": 30.54468536376953,
+      "median_psd_peak_offset_MHz": -0.9563514763722196,
+      "median_psd_peak_dB": 0.2815895080566406
+    },
+    {
+      "center_MHz": 2501.0,
+      "filename": "narrow_2501MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.06,
+        3.858
+      ],
+      "bursts_total": 33,
+      "bursts_near_expected": 29,
+      "offset_median_MHz": -0.23829483587087452,
+      "offset_sd_kHz": 0.4203282332087533,
+      "gap_median_ms": 59.903999999999996,
+      "period_fit": {
+        "P_ms": 59.76525977397279,
+        "a_ms": 47.89633668091339,
+        "resid_sd_ms": 0.0785839511750777,
+        "n": 29,
+        "cycles_missing": 4
+      },
+      "mean_psd_peak_offset_MHz": -0.23817834522924386,
+      "mean_psd_peak_dB": 26.88410186767578,
+      "median_psd_peak_offset_MHz": 0.08456911117536947,
+      "median_psd_peak_dB": 0.24033355712890625
+    },
+    {
+      "center_MHz": 2511.0,
+      "filename": "narrow_2511MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.06,
+        3.866
+      ],
+      "bursts_total": 33,
+      "bursts_near_expected": 33,
+      "offset_median_MHz": -0.23628419666056288,
+      "offset_sd_kHz": 0.30971504119780685,
+      "gap_median_ms": 59.64800000000014,
+      "period_fit": {
+        "P_ms": 59.751529411764686,
+        "a_ms": 32.7095900178253,
+        "resid_sd_ms": 0.07352865665901615,
+        "n": 33,
+        "cycles_missing": 0
+      },
+      "mean_psd_peak_offset_MHz": -0.23607312279636972,
+      "mean_psd_peak_dB": 25.57339096069336,
+      "median_psd_peak_offset_MHz": -0.1603267055907054,
+      "median_psd_peak_dB": 0.29694366455078125
+    },
+    {
+      "center_MHz": 2516.0,
+      "filename": "narrow_2516MHz.cs8",
+      "size_bytes": 16000000,
+      "samples": 8000000,
+      "duration_s": 2.0,
+      "clip_I": 0,
+      "clip_Q": 0,
+      "dc_I_Q": [
+        -1.058,
+        3.862
+      ],
+      "bursts_total": 34,
+      "bursts_near_expected": 34,
+      "offset_median_MHz": -0.23791633661312517,
+      "offset_sd_kHz": 0.24756149793012788,
+      "gap_median_ms": 59.64800000000014,
+      "period_fit": {
+        "P_ms": 59.754272268907556,
+        "a_ms": 15.827684033613512,
+        "resid_sd_ms": 0.08204739476448529,
+        "n": 34,
+        "cycles_missing": 0
+      },
+      "mean_psd_peak_offset_MHz": -0.23783225257648155,
+      "mean_psd_peak_dB": 28.33709716796875,
+      "median_psd_peak_offset_MHz": 0.48855147990980186,
+      "median_psd_peak_dB": 0.26001739501953125
+    }
+  ]
+}

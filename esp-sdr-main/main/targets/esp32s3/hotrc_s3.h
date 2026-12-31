@@ -41,6 +41,7 @@ typedef hotrc_dsss_frame_t hotrc_s3_frame_t;
 static int8_t  s3_pp_buf[2][HOTRC_S3_BURST_N * 2];
 static uint8_t s3_bits[HOTRC_S3_MAX_BITS];
 static volatile int      s3_ready_idx = -1;
+static volatile int      s3_ready_freq_mhz = 2441;
 static volatile uint32_t s3_ready_ms  = 0;
 static volatile uint32_t s3_iq_ok     = 0;
 static volatile uint32_t s3_iq_drop   = 0;
@@ -96,6 +97,7 @@ static void hotrc_s3_demod_task(void *arg) {
 
         int idx = s3_ready_idx;
         if (idx >= 0) {
+            int frame_freq_mhz = s3_ready_freq_mhz;
             s3_ready_idx = -1;
             unsigned nbits = hotrc_s3_extract_bits(s3_pp_buf[idx], HOTRC_S3_BURST_N,
                                                    s3_bits, HOTRC_S3_MAX_BITS);
@@ -113,7 +115,7 @@ static void hotrc_s3_demod_task(void *arg) {
                 char chline[192];
                 int cn = snprintf(chline, sizeof(chline),
                                   "[CH] %dM dt=%ldms err=%u/%u%s CH1=%u CH2=%u CH3=%u CH4=%u CH5=%u CH6=%u\r\n",
-                                  (int)s3_freq_mhz, dt_ms,
+                                  frame_freq_mhz, dt_ms,
                                   (unsigned)frame.err_sum, (unsigned)frame.err_max,
                                   sync_str,
                                   (unsigned)frame.pwm_us[0], (unsigned)frame.pwm_us[1],
@@ -129,11 +131,11 @@ static void hotrc_s3_demod_task(void *arg) {
          * Refresh time after decoding so a long decode cannot delay the poll. */
         now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
         hotrc_rx_poll(&rx, now_ms);
+        /* Do not discard ready IQ here. Each buffer carries the frequency
+         * of its own capture and remains decodable after an LO retune. */
         if (sdr.current_channel != last_channel) {
             last_channel = sdr.current_channel;
             s3_freq_mhz = (int)(HOTRC_V3_CHANNEL_BASE_MHZ + last_channel);
-            /* Do not decode a buffer captured before this LO change. */
-            s3_ready_idx = -1;
         }
 
         if (now_ms - last_print_ms >= 500) {
@@ -161,6 +163,8 @@ static void hotrc_s3_run(void) {
     gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
 
     hotrc_s3_quiet = true;
+    /* Keep the target's software LO in sync with the direct initial tune. */
+    frequency_mhz = 2441;
     s3_tune(2441);
     rx_bandwidth_dcap(2000000);
 
@@ -188,7 +192,8 @@ static void hotrc_s3_run(void) {
          * fofs=+200 -> pure FF, fofs=-200 -> pure 00, fofs=0 -> balanced bitstream. */
         (void)fofs_tbl; (void)fofs_idx; (void)last_fofs_ms;
 
-        if (capture(HOTRC_S3_BURST_N, 6, 0)) {
+        unsigned capture_freq_mhz = frequency_mhz;
+        if (capture_with_frequency(HOTRC_S3_BURST_N, 6, 0, &capture_freq_mhz)) {
             int32_t sum_i = 0, sum_q = 0;
             for (unsigned j = 0; j < HOTRC_S3_BURST_N; j += 8) {
                 uint32_t w = IQ_BUFFER[j];
@@ -223,6 +228,7 @@ static void hotrc_s3_run(void) {
 
             if (s3_ready_idx < 0) {
                 s3_ready_ms = now_ms;
+                s3_ready_freq_mhz = (int)capture_freq_mhz;
                 s3_ready_idx = wr_idx;
                 wr_idx ^= 1;
             } else {

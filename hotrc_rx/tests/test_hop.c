@@ -18,9 +18,10 @@ static int record_retune(void *user_ctx, uint32_t frequency_mhz)
 
 int main(void)
 {
+    const uint32_t interval = 5u;
     assert(hotrc_ds600_v3_protocol.configured);
     assert(hotrc_ds600_v3_protocol.hop_count == 12);
-    assert(hotrc_ds600_v3_protocol.hop_interval_ms == 60);
+    assert(hotrc_ds600_v3_protocol.hop_interval_ms == interval);
     assert(hotrc_ds600_v3_protocol.hop_channels[0] == 0x09);
     assert(hotrc_ds600_v3_protocol.hop_channels[11] == 0x72);
 
@@ -39,7 +40,7 @@ int main(void)
     /* The first poll tunes channel zero; later polls use absolute deadlines. */
     hotrc_rx_poll(&rx, 0);
     assert(retune_count == 1 && retuned_mhz[0] == 2411);
-    hotrc_rx_poll(&rx, 59);
+    hotrc_rx_poll(&rx, interval - 1u);
     assert(retune_count == 1);
 
     /* A received packet must not postpone the next scheduled retune. */
@@ -48,30 +49,30 @@ int main(void)
         .len = HOTRC_V3_FRAME_LEN,
         .rssi_dbm = -60
     };
-    assert(hotrc_rx_process_packet(&rx, &pkt, 30));
+    assert(hotrc_rx_process_packet(&rx, &pkt, interval - 1u));
     sdr.pending_pkt = pkt;
     sdr.has_packet = true;
-    assert(hotrc_rx_poll(&rx, 60));
+    assert(hotrc_rx_poll(&rx, interval));
     assert(retune_count == 2 && retuned_mhz[1] == 2471);
-    hotrc_rx_poll(&rx, 120);
+    hotrc_rx_poll(&rx, 2u * interval);
     assert(retune_count == 3 && retuned_mhz[2] == 2421);
 
     /* A delayed poll catches up to the current phase without accumulating drift. */
-    hotrc_rx_poll(&rx, 300);
-    assert(retune_count == 4 && retuned_mhz[3] == 2491);
-    assert(rx.next_hop_ms == 360);
+    hotrc_rx_poll(&rx, 4u * interval);
+    assert(retune_count == 4 && retuned_mhz[3] == 2431);
+    assert(rx.next_hop_ms == 5u * interval);
 
     hotrc_rx_deinit(&rx);
 
     /* The absolute deadline arithmetic also works across uint32_t wrap. */
     retune_count = 0;
     assert(hotrc_rx_init(&rx, &cfg) == 0);
-    const uint32_t start = UINT32_MAX - 30u;
+    const uint32_t start = UINT32_MAX - (interval - 1u);
     hotrc_rx_poll(&rx, start);
     assert(retune_count == 1);
-    hotrc_rx_poll(&rx, 28);
+    hotrc_rx_poll(&rx, UINT32_MAX - 1u);
     assert(retune_count == 1);
-    hotrc_rx_poll(&rx, 29);
+    hotrc_rx_poll(&rx, 0);
     assert(retune_count == 2 && retuned_mhz[1] == 2471);
     hotrc_rx_deinit(&rx);
 
@@ -83,7 +84,7 @@ int main(void)
     retune_count = 0;
     assert(hotrc_rx_init(&rx, &cfg) == 0);
     for (unsigned i = 0; i <= 12; i++) {
-        hotrc_rx_poll(&rx, i * 60u);
+        hotrc_rx_poll(&rx, i * interval);
         assert(retune_count == i + 1u);
         assert(retuned_mhz[i] == expected_mhz[i % 12u]);
     }

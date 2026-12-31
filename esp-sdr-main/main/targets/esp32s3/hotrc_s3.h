@@ -75,7 +75,8 @@ static void hotrc_s3_demod_task(void *arg) {
     rcfg.on_state = hotrc_s3_state_cb;
     /* The default protocol left configured=false, so service_hop() returned
      * and the direct s3_tune(2441) remained the only LO setting. Enable the
-     * experimental candidate explicitly; SPI order/60 ms are not RF-validated. */
+     * experimental candidate explicitly; H order and the 5 ms slot remain
+     * candidate settings, not a validated over-air schedule. */
     rcfg.protocol = hotrc_ds600_v3_protocol;
     hotrc_rx_init(&rx, &rcfg);
 

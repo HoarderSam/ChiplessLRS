@@ -50,9 +50,12 @@ extern "C" {
 #define HOTRC_V3_FRAME_LEN            10
 #define HOTRC_V3_HEADER_CTRL          0x80
 #define HOTRC_V3_BIND_CHANNEL         0x1D   /* 2402 + 29 = 2431 MHz; RF validation pending */
-#define HOTRC_V3_CHANNEL_BASE_MHZ     2402u  /* SPI channel number to LO: 2402 + channel */
+#define HOTRC_V3_CHANNEL_BASE_MHZ     2402u  /* Nominal LO: 2402 + channel MHz */
 #define HOTRC_V3_HOP_COUNT            12u
-#define HOTRC_V3_HOP_INTERVAL_MS      60u    /* SPI observation candidate, not RF dwell */
+/* narrow_H: same-channel visits are 59.754 ms median. If one visit is a
+ * full 12-channel cycle, the slot is 4.980 ms; 5 ms remains a candidate,
+ * not a validated over-air dwell or hop order. */
+#define HOTRC_V3_HOP_INTERVAL_MS      5u
 #define HOTRC_V3_BIND_SYNC_HIGH       0x1234 /* LT89xx reg 0x27 */
 #define HOTRC_V3_BIND_SYNC_LOW        0x5678 /* LT89xx reg 0x24 */
 #define HOTRC_V3_FRAME_INTERVAL_MS    5      /* 200 Hz */
@@ -86,7 +89,7 @@ typedef struct {
     uint8_t  addr_len;                             /* 3..5 bytes */
     uint8_t  bind_addr[HOTRC_MAX_ADDR_LEN];        /* Address used during BIND */
     uint8_t  hop_count;                            /* Number of candidate FHSS channels */
-    uint8_t  hop_channels[HOTRC_MAX_HOP_CHANNELS]; /* SPI channel numbers; LO = 2402 + channel MHz */
+    uint8_t  hop_channels[HOTRC_MAX_HOP_CHANNELS]; /* SPI channels; nominal LO = 2402 + channel MHz */
     uint16_t crc_poly;                             /* e.g. 0x1021 (CCITT) */
     uint16_t crc_init;                             /* e.g. 0xFFFF */
     uint8_t  scramble_seed;                        /* e.g. 0x71 for XN297-like */
@@ -96,8 +99,11 @@ typedef struct {
 /**
  * Experimental DS600 hop configuration from the saved SPI table.
  *
- * The table is in SPI H-register order. It is not a validated TX hop order;
- * hop_interval_ms is an SPI timing observation, not a measured RF dwell.
+ * The table is in SPI H-register order. It is not a validated TX hop order.
+ * narrow_H directly observes all 12 nominal carriers at approximately nominal
+ * -236 kHz and same-channel visits at 59.754 ms median. The related wide
+ * tx_only analysis estimates 4.926 ms slots. The 5 ms interval is therefore
+ * a candidate subdivision, not a validated RF dwell.
  * Assign this to hotrc_rx_config_t.protocol explicitly to enable the candidate
  * hopping path. The default configuration remains unconfigured/disabled.
  */

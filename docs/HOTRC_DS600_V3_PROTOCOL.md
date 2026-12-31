@@ -20,7 +20,7 @@
 | Offline replay | Сохранённый результат: 60 кадров с корректным CRC, 40 уникальных пакетов; флаг `inverted=1` | Это не живая валидация; полярность FM и происхождение отдельных файлов не урегулированы |
 | Legacy `hotrc_rx` / GFSK | Host-тест синтетического GFSK-пакета проходит | Используются другой формат пакета и распаковка 6×12 бит; результат не подтверждает переносимый DSSS-путь |
 | S3/C3/classic ESP32 firmware | Исходники и история ветки проверены | Сборка, прошивка и живой RF-тест не выполнены; ответы COM69 относятся к classic ESP32, не к S3 |
-| PWM, BIND, FHSS | В экспериментальном classic backend они отключены; общий FHSS hook зависит от `protocol.configured` | Расписание DS600 FHSS, период, splitting внутри кадра и формат BIND не установлены |
+| PWM, BIND, FHSS | В экспериментальном classic backend они отключены по умолчанию; `hotrc_ds600_v3_protocol` содержит **opt-in** candidate-таблицу SPI и общий FHSS hook зависит от `protocol.configured` | Расписание DS600 FHSS, period/order, splitting внутри кадра, RF dwell и формат BIND не установлены; живая перестройка LO не проверена |
 
 Первоначальная редакция содержала формулировки «полностью восстановленный»,
 «живые IQ-захваты» и «100%-ное совпадение CRC-16» в девяти базовых состояниях и на свипах.
@@ -36,10 +36,27 @@
 hotrc_dsss payload-only/IQ10 host tests PASSED (1024 bits, 6 channels)
 hotrc_gfsk_demod host tests PASSED (CH1..CH6: 1080 550 150 2123 3109 18)
 hotrc_rx host tests PASSED
+hotrc_rx hop tests PASSED
 ```
 
 Это host/synthetic-результаты. Они не заменяют живой захват и сравнение с
 переносимым декодером.
+
+### Experimental hop configuration (opt-in)
+
+`hotrc_ds600_v3_protocol` в `hotrc_rx.c` содержит 12 каналов в порядке сохранённой
+SPI H-таблицы (`09 45 13 4F 1D 59 27 63 31 6D 3B 72`), `hop_count = 12` и
+`hop_interval_ms = 60`. LO вычисляется как `2402 + channel` MHz. Значение 60 ms
+— наблюдение SPI, а не измеренный RF dwell. Подтверждённого over-air порядка,
+направления и фазы переключения нет, поэтому конфигурация по умолчанию не
+активируется. Для experimental receiver path её нужно явно назначить:
+
+```c
+cfg.protocol = hotrc_ds600_v3_protocol;
+```
+
+`sdr_backend_set_channel()` вызывает target-specific ESP-SDR retune adapter;
+host-тест использует callback и не является живой RF-валидацией.
 
 ---
 
@@ -65,12 +82,16 @@ hotrc_rx host tests PASSED
   `HOTRC_V3_BIND_CHANNEL = 0x1D` (`2402 + 29 = 2431 МГц`). Комментарий макроса
   содержит историческую фразу «confirmed by HackRF»; в текущей работе она не
   повторно проверена на железе.
-- `hotrc_rx/include/hotrc_wifi_sdr_backend.h:45` описывает значение по умолчанию
-  `0x21 / 2435 МГц` и BIND SyncWord `0x12345678`.
+- Ранее комментарий `hotrc_wifi_sdr_backend.h` описывал `0x21 / 2435 МГц`;
+  текущий header использует `HOTRC_V3_BIND_CHANNEL` (`0x1D`) и отдельно
+  отмечает, что RF-проверка ещё не выполнена. BIND SyncWord остаётся
+  `0x12345678`.
 - Исполняемый `hotrc_rx/src/hotrc_wifi_sdr_backend.c` в `sdr_backend_init()`
   присваивает `ctx->current_channel = HOTRC_V3_BIND_CHANNEL`, то есть использует
-  макрос `0x1D`, а не значение из комментария `0x21`. Аппаратный LO retune hook
-  в этом adapter пока является заглушкой.
+  макрос `0x1D`, а не значение из комментария `0x21`. `sdr_backend_set_channel()`
+  теперь вызывает target-specific `hotrc_esp_sdr_retune()` через ESP-SDR
+  tuning path (либо установленный retune callback). Это реализация кода,
+  а не подтверждение живой перестройки LO или правильности candidate-каналов.
 - `hotrc_gfsk_default_cfg()` формирует SyncWord `0x12345678` из
   `HOTRC_V3_BIND_SYNC_HIGH/LOW`. Это не подтверждает ни BIND-канал, ни формат
   BIND-пакета.

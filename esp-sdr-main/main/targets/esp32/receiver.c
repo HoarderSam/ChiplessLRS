@@ -100,6 +100,17 @@ static void prepare_rx(void) {
     if (rx_lo_select(rx_lo_plan(frequency_mhz).alternate)) esp_rom_delay_us(3000);
 }
 
+/* Called by hotrc_wifi_sdr_backend when the legacy backend is linked. */
+int hotrc_esp_sdr_retune(unsigned mhz) {
+    if (!rx_frequency_valid(mhz)) {
+        return -1;
+    }
+    frequency_mhz = mhz;
+    rx_ready = false;
+    prepare_rx();
+    return rx_ready ? 0 : -1;
+}
+
 /* Clock selectors: 0=16 MS/s, 1=80 MS/s, 2=40 MS/s.  These are hardware
  * sampling clocks, not software decimation. */
 static bool acquire_iq(unsigned n, unsigned source, unsigned clock, unsigned *capture_us) {

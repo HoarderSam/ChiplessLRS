@@ -77,6 +77,11 @@ gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
 
 gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
     hotrc_rx/src/hotrc_rx.c hotrc_rx/src/hotrc_gfsk_demod.c \
+    hotrc_rx/src/hotrc_wifi_sdr_backend.c hotrc_rx/tests/test_hop.c \
+    -o /tmp/test_hop && /tmp/test_hop
+
+gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
+    hotrc_rx/src/hotrc_rx.c hotrc_rx/src/hotrc_gfsk_demod.c \
     hotrc_rx/src/hotrc_wifi_sdr_backend.c hotrc_rx/tests/test_gfsk_demod.c \
     -lm -o /tmp/test_gfsk_demod && /tmp/test_gfsk_demod
 

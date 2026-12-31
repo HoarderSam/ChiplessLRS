@@ -15,9 +15,11 @@ extern "C" {
  * Designed to run on bare classic ESP32 (WROOM/WROVER) with a pluggable
  * RF backend (WiFi-SDR GFSK demodulator, nRF24/XN297, or mock/replay).
  *
- * NOTE: The HotRC DS600 V3 proprietary RF protocol constants (hop table,
- * preamble/address, CRC, channel packing) must be populated in
- * `hotrc_protocol_config_t` after Phase 0 reverse engineering of the F-06A.
+ * NOTE: The HotRC DS600 V3 proprietary RF protocol constants (preamble/address,
+ * CRC, channel packing) must be populated in `hotrc_protocol_config_t` after
+ * Phase 0 reverse engineering of the F-06A. The DS600 hop table supplied here
+ * is an experimental candidate from the offline SPI/spectral review, not a
+ * validated over-air FHSS sequence or dwell-time measurement.
  * See `tools/hotrc_re/RE_GUIDE.md`.
  */
 
@@ -47,7 +49,10 @@ extern "C" {
 /* Recovered from HotRC DS600 V3 (F-06A, LT89xx 12MHz, SPI Mode 1 / CPHA=1) */
 #define HOTRC_V3_FRAME_LEN            10
 #define HOTRC_V3_HEADER_CTRL          0x80
-#define HOTRC_V3_BIND_CHANNEL         0x1D   /* 2402 + 29 = 2431 MHz (confirmed by HackRF) */
+#define HOTRC_V3_BIND_CHANNEL         0x1D   /* 2402 + 29 = 2431 MHz; RF validation pending */
+#define HOTRC_V3_CHANNEL_BASE_MHZ     2402u  /* SPI channel number to LO: 2402 + channel */
+#define HOTRC_V3_HOP_COUNT            12u
+#define HOTRC_V3_HOP_INTERVAL_MS      60u    /* SPI observation candidate, not RF dwell */
 #define HOTRC_V3_BIND_SYNC_HIGH       0x1234 /* LT89xx reg 0x27 */
 #define HOTRC_V3_BIND_SYNC_LOW        0x5678 /* LT89xx reg 0x24 */
 #define HOTRC_V3_FRAME_INTERVAL_MS    5      /* 200 Hz */
@@ -70,22 +75,33 @@ typedef struct {
 
 /**
  * Protocol parameters recovered from Phase 0 reverse engineering (F-06A).
- * Until filled in, the decoder only accepts frames via custom/mock parser.
+ * `configured` enables the hop path when the candidate hop fields are present;
+ * it does not by itself validate the complete over-air protocol.
  */
 typedef struct {
-    bool     configured;                           /* True once RE params are valid */
+    bool     configured;                           /* Hop/protocol fields populated; not RF validation */
     uint32_t symbol_rate_bps;                      /* e.g. 250000 / 1000000 */
     uint32_t deviation_hz;                         /* GFSK frequency deviation */
     uint8_t  packet_len;                           /* Bytes per payload */
     uint8_t  addr_len;                             /* 3..5 bytes */
     uint8_t  bind_addr[HOTRC_MAX_ADDR_LEN];        /* Address used during BIND */
-    uint8_t  hop_count;                            /* Number of FHSS channels */
-    uint8_t  hop_channels[HOTRC_MAX_HOP_CHANNELS]; /* RF channel offsets (2400 + ch MHz) */
+    uint8_t  hop_count;                            /* Number of candidate FHSS channels */
+    uint8_t  hop_channels[HOTRC_MAX_HOP_CHANNELS]; /* SPI channel numbers; LO = 2402 + channel MHz */
     uint16_t crc_poly;                             /* e.g. 0x1021 (CCITT) */
     uint16_t crc_init;                             /* e.g. 0xFFFF */
     uint8_t  scramble_seed;                        /* e.g. 0x71 for XN297-like */
-    uint16_t hop_interval_ms;                      /* Time spent on each FHSS channel */
+    uint16_t hop_interval_ms;                      /* Candidate receiver hop interval (ms) */
 } hotrc_protocol_config_t;
+
+/**
+ * Experimental DS600 hop configuration from the saved SPI table.
+ *
+ * The table is in SPI H-register order. It is not a validated TX hop order;
+ * hop_interval_ms is an SPI timing observation, not a measured RF dwell.
+ * Assign this to hotrc_rx_config_t.protocol explicitly to enable the candidate
+ * hopping path. The default configuration remains unconfigured/disabled.
+ */
+extern const hotrc_protocol_config_t hotrc_ds600_v3_protocol;
 
 /**
  * Raw RF packet passed from a backend to the HotRC decoder.
@@ -135,9 +151,11 @@ typedef struct {
     hotrc_channels_t   channels;
     uint32_t           bind_start_ms;
     uint32_t           last_rx_ms;
-    uint32_t           last_hop_ms;
-    uint8_t            hop_idx;
+    uint32_t           last_hop_ms;   /* Actual successful LO retune time */
+    uint32_t           next_hop_ms;   /* Absolute next scheduled retune deadline */
+    uint8_t            hop_idx;       /* Channel index for the next scheduled retune */
     uint32_t           packet_count;
+    bool               hop_started;
     bool               initialized;
 } hotrc_rx_t;
 
@@ -164,6 +182,8 @@ void hotrc_rx_cancel_bind(hotrc_rx_t *rx);
 
 /**
  * Poll receiver state machine. Call frequently from main loop or FreeRTOS task.
+ * now_ms must be monotonic. For RF-aligned captures use the capture timestamp;
+ * packet arrival alone is not a validated transmitter hop boundary.
  * Returns true if new valid channel data was decoded on this call.
  */
 bool hotrc_rx_poll(hotrc_rx_t *rx, uint32_t now_ms);

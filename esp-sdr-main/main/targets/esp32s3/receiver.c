@@ -144,6 +144,18 @@ static void prepare_rx(void) {
     gain_apply();
     rx_ready = true;
 }
+
+/* Called by hotrc_wifi_sdr_backend for an actual receive-LO retune. */
+int hotrc_esp_sdr_retune(unsigned mhz) {
+    if (!frequency_valid(mhz)) {
+        return -1;
+    }
+    frequency_mhz = mhz;
+    rx_ready = false;
+    prepare_rx();
+    return rx_ready ? 0 : -1;
+}
+
 /* Changing gain needs no channel/PBUS reconfiguration. That setup releases
  * forced gain and briefly selects the PHY's default gain. */
 static void gain_reconfigure(void) {

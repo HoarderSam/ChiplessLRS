@@ -96,9 +96,10 @@
   protocol constants должны быть заполнены после reverse engineering. Эти пути
   не являются взаимозаменяемыми.
 - `hotrc_rx.h:50` задаёт BIND channel `0x1D/2431 MHz`, а комментарий
-  `hotrc_wifi_sdr_backend.h:45` описывает `0x21/2435 MHz`. Исполняемый
-  `sdr_backend_init()` использует макрос `0x1D`; аппаратный retune hook является
-  заглушкой. Одна BIND-частота не подтверждена.
+  `hotrc_wifi_sdr_backend.h` больше не задаёт `0x21/2435 MHz` как default;
+  `sdr_backend_init()` использует макрос `0x1D`. `sdr_backend_set_channel()`
+  вызывает target-specific ESP-SDR retune path, но живая BIND-частота и
+  перестройка LO по-прежнему не подтверждены.
 - Offline DSSS replay печатает `sync=390109e4`; legacy GFSK host-тест использует
   synthetic `0xE4090139`. Порядок байтов и представление в каждом пути требуют
   отдельной сверки. Старая заметка про BIND `0x8A` и legacy распознавание `0xB5`

@@ -1,11 +1,12 @@
 #ifndef HOTRC_S3_H
 #define HOTRC_S3_H
 
-/* Dual-core HotRC DS600 V3 (F-06AT-V01) chipless GFSK receiver for ESP32-S3 / T-Display-S3.
+/* HotRC DS600 V3 (F-06AT-V01) chipless GFSK receiver for ESP32-S3 / T-Display-S3.
  * Core 0: continuous IQ capture (2441 MHz, 16 MSps, 2 MHz RX filter).
- * Core 1: FM discriminator + Q8 edge-tracking PLL over the FULL 1024 us burst,
- *         then LT8910 125 kbps 4->32 DSSS decoder + CRC-16/CCITT-ref verification
- *         + 6 x 11-bit RC channel unpacking (pwm_us = raw + 400).
+ * Core 1 (dual-core builds only): FM discriminator + Q8 edge-tracking PLL over
+ *         the FULL 1024 us burst, then LT8910 125 kbps 4->32 DSSS decoder +
+ *         CRC-16/CCITT-ref verification + 6 x 11-bit RC channel unpacking
+ *         (pwm_us = raw + 400). Unicore builds run both tasks on core 0.
  * BIND button: GPIO0 (BOOT). */
 
 #include "driver/gpio.h"
@@ -141,10 +142,19 @@ static void hotrc_s3_run(void) {
     s3_tune(2441);
     rx_bandwidth_dcap(2000000);
 
-    const char *banner = "[HOTRC-S3] Dual-core Chipless RX ready. BIND=GPIO0, Freq=2431/2441MHz\r\n";
+    const char *banner = "[HOTRC-S3] Chipless RX ready. BIND=GPIO0, Freq=2431/2441MHz\r\n";
     burst_serial_send(banner, strlen(banner));
 
+    /* CONFIG_FREERTOS_UNICORE=y leaves only core 0. Never request core 1
+     * in that configuration: xTaskCreatePinnedToCore() then asserts and resets
+     * the chip. Keep the demodulator on core 1 only for multicore builds. */
+#if defined(CONFIG_FREERTOS_UNICORE) && CONFIG_FREERTOS_UNICORE
+    xTaskCreate(hotrc_s3_demod_task, "hotrc_demod", 8192, NULL, 5, NULL);
+#elif defined(CONFIG_FREERTOS_NUMBER_OF_CORES) && (CONFIG_FREERTOS_NUMBER_OF_CORES > 1)
     xTaskCreatePinnedToCore(hotrc_s3_demod_task, "hotrc_demod", 8192, NULL, 5, NULL, 1);
+#else
+    xTaskCreate(hotrc_s3_demod_task, "hotrc_demod", 8192, NULL, 5, NULL);
+#endif
 
     int wr_idx = 0;
     static const int fofs_tbl[3] = {0, 200, -200};

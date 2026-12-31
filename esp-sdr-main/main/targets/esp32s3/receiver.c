@@ -249,13 +249,22 @@ static bool capture_unlocked(unsigned n, unsigned divider, unsigned format) {
     return burst_send_capture(n, format, elapsed);
 }
 
-static bool capture(unsigned n, unsigned divider, unsigned format) {
+static bool capture_with_frequency(unsigned n, unsigned divider, unsigned format,
+                                   unsigned *frequency_out) {
     if (!s3_rf_lock()) {
         return false;
     }
     bool ok = capture_unlocked(n, divider, format);
+    if (ok && frequency_out) {
+        /* The RF mutex keeps frequency_mhz stable for this capture. */
+        *frequency_out = frequency_mhz;
+    }
     s3_rf_unlock();
     return ok;
+}
+
+static bool capture(unsigned n, unsigned divider, unsigned format) {
+    return capture_with_frequency(n, divider, format, NULL);
 }
 
 /* Continuous modes (ring_capture.c). Reports end with one text line:

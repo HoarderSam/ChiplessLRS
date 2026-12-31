@@ -73,6 +73,21 @@ static void s3_tune(unsigned mhz) {
     if (!channel) set_rf_freq_offset(0, plan.mhz, plan.offset_khz + s3_fofs);
 }
 
+/* Fast LO change for FHSS hops. The RX is already powered and configured;
+ * only the LO needs to move. No recalibration, no PBUS re-init, no gain
+ * re-apply. This matches the ELRS follow_tune() fast path (<1 ms) versus
+ * the full prepare_rx() path (~30 ms with recalibration). DC offset is
+ * removed in software per capture; gain tables remain from the last full
+ * calibration, which is acceptable for a 105 MHz span. */
+static void s3_tune_fast(unsigned mhz) {
+    rx_lo_plan_t plan = rx_lo_plan(mhz);
+    bool channel = !s3_fofs && ((mhz >= 2412 && mhz <= 2472 && (mhz - 2412) % 5 == 0) || mhz == 2484);
+    rx_lo_select(false);
+    set_chanfreq(channel ? mhz : 2412, 0);
+    if (!channel) set_rf_freq_offset(0, plan.mhz, plan.offset_khz + s3_fofs);
+    rx_lo_select(plan.alternate);
+}
+
 #define S3_FREQ_MIN RX_FREQ_MIN
 #define S3_FREQ_MAX RX_FREQ_MAX
 static bool frequency_valid(unsigned mhz) {
@@ -156,14 +171,21 @@ static void prepare_rx(void) {
 
 /* Called by hotrc_wifi_sdr_backend for an actual receive-LO retune.
  * The same mutex used by capture() prevents LO changes during a register
- * sequence; success is returned only after prepare_rx() has completed. */
+ * sequence. When the RX is already initialized, use the fast LO-only path
+ * so FHSS hops fit in the 5 ms candidate slot; the full prepare_rx() path
+ * (with ~30 ms recalibration) is reserved for initial setup and stale
+ * calibration recovery at capture time. */
 int hotrc_esp_sdr_retune(unsigned mhz) {
     if (!frequency_valid(mhz) || !s3_rf_lock()) {
         return -1;
     }
     frequency_mhz = mhz;
-    rx_ready = false;
-    prepare_rx();
+    if (rx_ready) {
+        s3_tune_fast(mhz);
+    } else {
+        rx_ready = false;
+        prepare_rx();
+    }
     int rc = rx_ready ? 0 : -1;
     s3_rf_unlock();
     return rc;

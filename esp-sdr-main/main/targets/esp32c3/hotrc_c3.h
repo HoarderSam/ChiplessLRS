@@ -131,7 +131,8 @@ static void hotrc_c3_run(void) {
     frequency_mhz = HOTRC_C3_FREQ_MHZ;
     rx_ready = false;
     prepare_rx();
-    rx_filter = rx_bandwidth_dcap(2000000);
+    /* rx_bandwidth_dcap() takes MHz, not Hz. Keep the result. */
+    rx_filter = rx_bandwidth_dcap(2);
 
     const char *banner =
         "[HOTRC-C3] DSSS diagnostic RX ready. Freq=2441MHz, 16MSps; PWM/BIND not enabled\r\n";

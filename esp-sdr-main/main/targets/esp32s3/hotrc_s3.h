@@ -24,6 +24,7 @@
 #define HOTRC_S3_PKT_BITS       (HOTRC_S3_PKT_NIBS * 32u)
 #define HOTRC_S3_SYNC_OFFSET      260u   /* 8 x 32 sync + 4-bit raw 0x5 trailer */
 #define HOTRC_S3_PWM_OFFSET_US    400u
+#define HOTRC_S3_MIN_AVG           80u   /* skip decode on pure noise (matches C3/ESP32) */
 
 #include "hotrc_dsss.h"
 
@@ -43,6 +44,7 @@ static uint8_t s3_bits[HOTRC_S3_MAX_BITS];
 static volatile int      s3_ready_idx = -1;
 static volatile int      s3_ready_freq_mhz = 2441;
 static volatile uint32_t s3_ready_ms  = 0;
+static volatile uint32_t s3_ready_mean[2] = {0, 0};
 static volatile uint32_t s3_iq_ok     = 0;
 static volatile uint32_t s3_iq_drop   = 0;
 static volatile uint32_t s3_cap_fail  = 0;
@@ -107,7 +109,14 @@ static void hotrc_s3_demod_task(void *arg) {
         int idx = s3_ready_idx;
         if (idx >= 0) {
             int frame_freq_mhz = s3_ready_freq_mhz;
+            uint32_t frame_mean = s3_ready_mean[idx];
             s3_ready_idx = -1;
+            /* Skip the expensive DSSS search on pure noise. The capture
+             * task preempts the demod task on UNICORE; decoding noise wastes
+             * tens of ms and starves capture and hop scheduling. */
+            if (frame_mean < HOTRC_S3_MIN_AVG) {
+                /* fall through to hop poll without decoding */
+            } else {
             unsigned nbits = hotrc_s3_extract_bits(s3_pp_buf[idx], HOTRC_S3_BURST_N,
                                                    s3_bits, HOTRC_S3_MAX_BITS);
             hotrc_s3_frame_t frame;
@@ -131,6 +140,7 @@ static void hotrc_s3_demod_task(void *arg) {
                                   (unsigned)frame.pwm_us[2], (unsigned)frame.pwm_us[3],
                                   (unsigned)frame.pwm_us[4], (unsigned)frame.pwm_us[5]);
                 if (cn > 0) burst_serial_send(chline, (size_t)cn);
+            }
             }
         } else {
             vTaskDelay(1);
@@ -254,6 +264,7 @@ static void hotrc_s3_run(void) {
             if (s3_ready_idx < 0) {
                 s3_ready_ms = now_ms;
                 s3_ready_freq_mhz = (int)capture_freq_mhz;
+                s3_ready_mean[wr_idx] = m;
                 s3_ready_idx = wr_idx;
                 wr_idx ^= 1;
             } else {

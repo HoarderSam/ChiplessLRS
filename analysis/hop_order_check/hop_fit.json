@@ -1,0 +1,500 @@
+{
+  "label": "tx_only",
+  "fc_MHz": 2435.0,
+  "fs_Hz": 20000000.0,
+  "input_parts": [
+    {
+      "filename": "tx_only_part1.cs8.txt",
+      "size_bytes": 20000000
+    },
+    {
+      "filename": "tx_only_part2.cs8.txt",
+      "size_bytes": 20000000
+    },
+    {
+      "filename": "tx_only_part3.cs8.txt",
+      "size_bytes": 20000000
+    },
+    {
+      "filename": "tx_only_part4.cs8.txt",
+      "size_bytes": 20000000
+    }
+  ],
+  "samples": 40000000,
+  "span_ms": 2000.0,
+  "bursts_total": 154,
+  "candidate_packets": 137,
+  "candidate_by_label": {
+    "2431.0": 69,
+    "2441.0": 68
+  },
+  "peak_band_floor_db": 52.73919677734375,
+  "fs4_tone_MHz": 2440.00001907103,
+  "packets_by_slot_idx_fit": {
+    "1": 2,
+    "4": 34,
+    "6": 33,
+    "8": 30,
+    "2": 32,
+    "5": 1,
+    "7": 1,
+    "3": 1,
+    "9": 1,
+    "10": 1,
+    "11": 1
+  },
+  "carrier_offset_MHz_from_anchor2431": -0.2356332928284246,
+  "per_slot_packet_stats": {
+    "1": {
+      "n": 2,
+      "peak_freq_mean_MHz": 2440.762529580914,
+      "peak_freq_sd_kHz": 0.807582893912695,
+      "peak_rel_db_median": 35.29374694824219,
+      "dur_ms_median": 3.8912
+    },
+    "2": {
+      "n": 32,
+      "peak_freq_mean_MHz": 2440.7625922845245,
+      "peak_freq_sd_kHz": 0.5534116983746205,
+      "peak_rel_db_median": 36.41419982910156,
+      "dur_ms_median": 1.2288
+    },
+    "3": {
+      "n": 1,
+      "peak_freq_mean_MHz": 2430.742470025598,
+      "peak_freq_sd_kHz": 0.0,
+      "peak_rel_db_median": 24.076416015625,
+      "dur_ms_median": 1.2288
+    },
+    "4": {
+      "n": 34,
+      "peak_freq_mean_MHz": 2430.764502533076,
+      "peak_freq_sd_kHz": 0.4520394366671494,
+      "peak_rel_db_median": 44.01835250854492,
+      "dur_ms_median": 1.2288
+    },
+    "5": {
+      "n": 1,
+      "peak_freq_mean_MHz": 2440.7604071470996,
+      "peak_freq_sd_kHz": 0.0,
+      "peak_rel_db_median": 43.368247985839844,
+      "dur_ms_median": 5.3248
+    },
+    "6": {
+      "n": 33,
+      "peak_freq_mean_MHz": 2440.7606273022116,
+      "peak_freq_sd_kHz": 0.5971214773832061,
+      "peak_rel_db_median": 43.92250061035156,
+      "dur_ms_median": 1.2288
+    },
+    "7": {
+      "n": 1,
+      "peak_freq_mean_MHz": 2430.7636406914025,
+      "peak_freq_sd_kHz": 0.0,
+      "peak_rel_db_median": 28.68914031982422,
+      "dur_ms_median": 7.782399999999999
+    },
+    "8": {
+      "n": 30,
+      "peak_freq_mean_MHz": 2430.7626062316717,
+      "peak_freq_sd_kHz": 0.42158941214381807,
+      "peak_rel_db_median": 28.338863372802734,
+      "dur_ms_median": 1.2288
+    },
+    "9": {
+      "n": 1,
+      "peak_freq_mean_MHz": 2430.7352736681423,
+      "peak_freq_sd_kHz": 0.0,
+      "peak_rel_db_median": 18.10296630859375,
+      "dur_ms_median": 1.6383999999999999
+    },
+    "10": {
+      "n": 1,
+      "peak_freq_mean_MHz": 2430.73708665901,
+      "peak_freq_sd_kHz": 0.0,
+      "peak_rel_db_median": 21.40155029296875,
+      "dur_ms_median": 1.2288
+    },
+    "11": {
+      "n": 1,
+      "peak_freq_mean_MHz": 2430.730084508359,
+      "peak_freq_sd_kHz": 0.0,
+      "peak_rel_db_median": 31.074325561523438,
+      "dur_ms_median": 2.4576
+    }
+  },
+  "subpopulations_2441": {
+    "all": {
+      "n": 68,
+      "peak_freq_mean_MHz": 2440.76160471157,
+      "peak_freq_sd_kHz": 1.1424401478152417,
+      "peak_rel_db_median": 37.99943542480469,
+      "dur_ms_median": 1.2288
+    },
+    "_split_by_peak_rel_db": null
+  },
+  "period_fit_2431": {
+    "P_ms": 59.116888983957196,
+    "a_ms": 18.36935529411793,
+    "resid_sd_ms": 0.26108306482171495,
+    "resid_max_ms": 0.5852680213903341,
+    "n": 34,
+    "idx_min": 0,
+    "idx_max": 33,
+    "anchor_n": 34,
+    "anchor_split": {
+      "gap_dB": 8.103706359863281,
+      "threshold_dB": 31.074325561523438
+    }
+  },
+  "offsets_slots_from_2431": {
+    "2441": {
+      "n": 68,
+      "median_slots": 5.755859707885334,
+      "sd_slots": 3.991054135660195
+    },
+    "2431": {
+      "n": 69,
+      "median_slots": 4.008595967305688,
+      "sd_slots": 4.3573315269304835
+    }
+  },
+  "slot_stack": {
+    "0": {
+      "channel_dec": 9,
+      "f_nominal_MHz": 2411.0,
+      "baseband_offset_MHz": -24.0,
+      "f_apparent_MHz": 2431.0,
+      "n_blocks": 396,
+      "noise_db": 46.39117431640625,
+      "app2431_peak_MHz": 2432.150884724155,
+      "app2431_above_noise_dB": 10.162895202636719,
+      "app2436_peak_MHz": 2436.4425497708,
+      "app2436_above_noise_dB": 16.410797119140625,
+      "app2441_peak_MHz": 2439.9584242673836,
+      "app2441_above_noise_dB": 13.169281005859375,
+      "expected_carrier_MHz": 2430.7643667071716,
+      "carrier_at_expected_dB": 4.421375274658203
+    },
+    "1": {
+      "channel_dec": 69,
+      "f_nominal_MHz": 2471.0,
+      "baseband_offset_MHz": 36.0,
+      "f_apparent_MHz": 2431.0,
+      "n_blocks": 405,
+      "noise_db": 47.68489074707031,
+      "app2431_peak_MHz": 2432.0953670472227,
+      "app2431_above_noise_dB": 8.33987045288086,
+      "app2436_peak_MHz": 2436.2562336501287,
+      "app2436_above_noise_dB": 15.729244232177734,
+      "app2441_peak_MHz": 2441.3747117331695,
+      "app2441_above_noise_dB": 21.13776397705078,
+      "expected_carrier_MHz": 2430.7643667071716,
+      "carrier_at_expected_dB": 7.679470062255859
+    },
+    "2": {
+      "channel_dec": 19,
+      "f_nominal_MHz": 2421.0,
+      "baseband_offset_MHz": -14.0,
+      "f_apparent_MHz": 2441.0,
+      "n_blocks": 408,
+      "noise_db": 50.93399429321289,
+      "app2431_peak_MHz": 2432.15283298563,
+      "app2431_above_noise_dB": 4.2093963623046875,
+      "app2436_peak_MHz": 2436.398527961719,
+      "app2436_above_noise_dB": 11.44183349609375,
+      "app2441_peak_MHz": 2440.7625537396234,
+      "app2441_above_noise_dB": 28.949230194091797,
+      "expected_carrier_MHz": 2440.7643667071716,
+      "carrier_at_expected_dB": 28.949230194091797
+    },
+    "3": {
+      "channel_dec": 79,
+      "f_nominal_MHz": 2481.0,
+      "baseband_offset_MHz": 46.0,
+      "f_apparent_MHz": 2441.0,
+      "n_blocks": 409,
+      "noise_db": 52.539154052734375,
+      "app2431_peak_MHz": 2430.69984783775,
+      "app2431_above_noise_dB": 24.10187530517578,
+      "app2436_peak_MHz": 2436.1862541553273,
+      "app2436_above_noise_dB": 12.438148498535156,
+      "app2441_peak_MHz": 2440.763552412136,
+      "app2441_above_noise_dB": 9.431022644042969,
+      "expected_carrier_MHz": 2440.7643667071716,
+      "carrier_at_expected_dB": 9.431022644042969
+    },
+    "4": {
+      "channel_dec": 29,
+      "f_nominal_MHz": 2431.0,
+      "baseband_offset_MHz": -4.0,
+      "f_apparent_MHz": 2431.0,
+      "n_blocks": 422,
+      "noise_db": 41.78993225097656,
+      "app2431_peak_MHz": 2430.764527977408,
+      "app2431_above_noise_dB": 46.87583923339844,
+      "app2436_peak_MHz": 2436.338175205201,
+      "app2436_above_noise_dB": 6.878929138183594,
+      "app2441_peak_MHz": 2440.0000210739404,
+      "app2441_above_noise_dB": 11.185333251953125,
+      "expected_carrier_MHz": 2430.7643667071716,
+      "carrier_at_expected_dB": 46.87583923339844
+    },
+    "5": {
+      "channel_dec": 89,
+      "f_nominal_MHz": 2491.0,
+      "baseband_offset_MHz": 56.0,
+      "f_apparent_MHz": 2431.0,
+      "n_blocks": 409,
+      "noise_db": 48.290916442871094,
+      "app2431_peak_MHz": 2432.0060066954466,
+      "app2431_above_noise_dB": 8.645256042480469,
+      "app2436_peak_MHz": 2436.335395908677,
+      "app2436_above_noise_dB": 13.734806060791016,
+      "app2441_peak_MHz": 2440.82762661031,
+      "app2441_above_noise_dB": 25.791046142578125,
+      "expected_carrier_MHz": 2430.7643667071716,
+      "carrier_at_expected_dB": 8.02176284790039
+    },
+    "6": {
+      "channel_dec": 39,
+      "f_nominal_MHz": 2441.0,
+      "baseband_offset_MHz": 6.0,
+      "f_apparent_MHz": 2441.0,
+      "n_blocks": 410,
+      "noise_db": 52.95439147949219,
+      "app2431_peak_MHz": 2432.1979632860894,
+      "app2431_above_noise_dB": 3.6880226135253906,
+      "app2436_peak_MHz": 2436.396213986536,
+      "app2436_above_noise_dB": 10.533065795898438,
+      "app2441_peak_MHz": 2440.7607843111327,
+      "app2441_above_noise_dB": 34.569122314453125,
+      "expected_carrier_MHz": 2440.7643667071716,
+      "carrier_at_expected_dB": 34.569122314453125
+    },
+    "7": {
+      "channel_dec": 99,
+      "f_nominal_MHz": 2501.0,
+      "baseband_offset_MHz": 66.0,
+      "f_apparent_MHz": 2441.0,
+      "n_blocks": 410,
+      "noise_db": 47.3194465637207,
+      "app2431_peak_MHz": 2430.7382177403633,
+      "app2431_above_noise_dB": 15.136344909667969,
+      "app2436_peak_MHz": 2436.143087656201,
+      "app2436_above_noise_dB": 13.966472625732422,
+      "app2441_peak_MHz": 2439.8555941713494,
+      "app2441_above_noise_dB": 11.032432556152344,
+      "expected_carrier_MHz": 2440.7643667071716,
+      "carrier_at_expected_dB": 9.52975082397461
+    },
+    "8": {
+      "channel_dec": 49,
+      "f_nominal_MHz": 2451.0,
+      "baseband_offset_MHz": 16.0,
+      "f_apparent_MHz": 2431.0,
+      "n_blocks": 410,
+      "noise_db": 48.84674072265625,
+      "app2431_peak_MHz": 2430.7626012353285,
+      "app2431_above_noise_dB": 23.237937927246094,
+      "app2436_peak_MHz": 2436.0986766041515,
+      "app2436_above_noise_dB": 16.000381469726562,
+      "app2441_peak_MHz": 2439.9002001759436,
+      "app2441_above_noise_dB": 12.924236297607422,
+      "expected_carrier_MHz": 2430.7643667071716,
+      "carrier_at_expected_dB": 23.237937927246094
+    },
+    "9": {
+      "channel_dec": 109,
+      "f_nominal_MHz": 2511.0,
+      "baseband_offset_MHz": 76.0,
+      "f_apparent_MHz": 2431.0,
+      "n_blocks": 409,
+      "noise_db": 34.214752197265625,
+      "app2431_peak_MHz": 2430.735176281778,
+      "app2431_above_noise_dB": 11.99984359741211,
+      "app2436_peak_MHz": 2435.7094714465347,
+      "app2436_above_noise_dB": 11.39132308959961,
+      "app2441_peak_MHz": 2439.999976509398,
+      "app2441_above_noise_dB": 18.60797882080078,
+      "expected_carrier_MHz": 2430.7643667071716,
+      "carrier_at_expected_dB": 11.99984359741211
+    },
+    "10": {
+      "channel_dec": 59,
+      "f_nominal_MHz": 2461.0,
+      "baseband_offset_MHz": 26.0,
+      "f_apparent_MHz": 2441.0,
+      "n_blocks": 398,
+      "noise_db": 47.87516403198242,
+      "app2431_peak_MHz": 2431.999542394269,
+      "app2431_above_noise_dB": 9.985858917236328,
+      "app2436_peak_MHz": 2436.435845099677,
+      "app2436_above_noise_dB": 17.322132110595703,
+      "app2441_peak_MHz": 2439.999621167517,
+      "app2441_above_noise_dB": 14.250534057617188,
+      "expected_carrier_MHz": 2440.7643667071716,
+      "carrier_at_expected_dB": 11.829463958740234
+    },
+    "11": {
+      "channel_dec": 114,
+      "f_nominal_MHz": 2516.0,
+      "baseband_offset_MHz": 81.0,
+      "f_apparent_MHz": 2436.0,
+      "n_blocks": 396,
+      "noise_db": 47.569541931152344,
+      "app2431_peak_MHz": 2430.7301295605157,
+      "app2431_above_noise_dB": 11.52239990234375,
+      "app2436_peak_MHz": 2436.140026281728,
+      "app2436_above_noise_dB": 14.529327392578125,
+      "app2441_peak_MHz": 2439.8140573153796,
+      "app2441_above_noise_dB": 11.960708618164062,
+      "expected_carrier_MHz": 2435.7643667071716,
+      "carrier_at_expected_dB": 12.918514251708984
+    }
+  },
+  "models": {
+    "visible@SPI_59.72": {
+      "T_ms": 59.72,
+      "phase_ms_mod12T": 613.2,
+      "tp": 3,
+      "fp": 3,
+      "fn": 134,
+      "f1": 0.04195804195804196,
+      "n_pred": 6,
+      "tol_ms": 2.5
+    },
+    "visible@SPI_MOVE_60.1086": {
+      "T_ms": 60.1086,
+      "phase_ms_mod12T": 198.3,
+      "tp": 3,
+      "fp": 2,
+      "fn": 134,
+      "f1": 0.04225352112676056,
+      "n_pred": 5,
+      "tol_ms": 2.5
+    },
+    "visible@Tfit": {
+      "T_ms": 4.926407415329766,
+      "phase_ms_mod12T": 57.5,
+      "tp": 67,
+      "fp": 1,
+      "fn": 70,
+      "f1": 0.6536585365853659,
+      "n_pred": 68,
+      "tol_ms": 1.4779222245989299
+    },
+    "alias3@Tfit": {
+      "T_ms": 4.926407415329766,
+      "phase_ms_mod12T": 57.3,
+      "tp": 98,
+      "fp": 4,
+      "fn": 39,
+      "f1": 0.8200836820083682,
+      "n_pred": 102,
+      "tol_ms": 1.4779222245989299
+    },
+    "alias4@Tfit": {
+      "T_ms": 4.926407415329766,
+      "phase_ms_mod12T": 57.3,
+      "tp": 128,
+      "fp": 8,
+      "fn": 9,
+      "f1": 0.9377289377289377,
+      "n_pred": 136,
+      "tol_ms": 1.4779222245989299
+    },
+    "even6@Tfit": {
+      "T_ms": 4.926407415329766,
+      "phase_ms_mod12T": 17.9,
+      "tp": 128,
+      "fp": 75,
+      "fn": 9,
+      "f1": 0.7529411764705882,
+      "n_pred": 203,
+      "tol_ms": 1.4779222245989299
+    },
+    "visible@scan_best": {
+      "T_ms": 4.921999999999985,
+      "phase_ms_mod12T": 58.8,
+      "tp": 67,
+      "fp": 1,
+      "fn": 70,
+      "f1": 0.6536585365853659,
+      "n_pred": 68,
+      "tol_ms": 1.4765999999999952
+    },
+    "alias4@scan_best": {
+      "T_ms": 4.92199999999999,
+      "phase_ms_mod12T": 58.8,
+      "tp": 128,
+      "fp": 8,
+      "fn": 9,
+      "f1": 0.9377289377289377,
+      "n_pred": 136,
+      "tol_ms": 1.476599999999997
+    }
+  },
+  "alias_table": {
+    "0": {
+      "nominal": 2411.0,
+      "apparent": 2431.0,
+      "offset": -24.0
+    },
+    "1": {
+      "nominal": 2471.0,
+      "apparent": 2431.0,
+      "offset": 36.0
+    },
+    "2": {
+      "nominal": 2421.0,
+      "apparent": 2441.0,
+      "offset": -14.0
+    },
+    "3": {
+      "nominal": 2481.0,
+      "apparent": 2441.0,
+      "offset": 46.0
+    },
+    "4": {
+      "nominal": 2431.0,
+      "apparent": 2431.0,
+      "offset": -4.0
+    },
+    "5": {
+      "nominal": 2491.0,
+      "apparent": 2431.0,
+      "offset": 56.0
+    },
+    "6": {
+      "nominal": 2441.0,
+      "apparent": 2441.0,
+      "offset": 6.0
+    },
+    "7": {
+      "nominal": 2501.0,
+      "apparent": 2441.0,
+      "offset": 66.0
+    },
+    "8": {
+      "nominal": 2451.0,
+      "apparent": 2431.0,
+      "offset": 16.0
+    },
+    "9": {
+      "nominal": 2511.0,
+      "apparent": 2431.0,
+      "offset": 76.0
+    },
+    "10": {
+      "nominal": 2461.0,
+      "apparent": 2441.0,
+      "offset": 26.0
+    },
+    "11": {
+      "nominal": 2516.0,
+      "apparent": 2436.0,
+      "offset": 81.0
+    }
+  }
+}

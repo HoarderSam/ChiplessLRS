@@ -45,6 +45,10 @@ static volatile int      s3_ready_freq_mhz = 2441;
 static volatile uint32_t s3_ready_ms  = 0;
 static volatile uint32_t s3_iq_ok     = 0;
 static volatile uint32_t s3_iq_drop   = 0;
+static volatile uint32_t s3_cap_fail  = 0;
+static volatile uint32_t s3_cap_us_max = 0;
+static volatile uint32_t s3_retune_count = 0;
+static volatile uint32_t s3_retune_us_max = 0;
 static volatile int16_t  s3_iq_peak   = 0;
 static volatile uint32_t s3_iq_mean   = 0;
 static volatile int      s3_freq_mhz  = 2441;
@@ -59,7 +63,12 @@ static void hotrc_s3_state_cb(hotrc_link_state_t state, void *user) {
 
 static int hotrc_s3_retune_cb(void *user_ctx, uint32_t frequency_mhz) {
     (void)user_ctx;
-    return hotrc_esp_sdr_retune((unsigned)frequency_mhz);
+    int64_t started_us = esp_timer_get_time();
+    int rc = hotrc_esp_sdr_retune((unsigned)frequency_mhz);
+    uint32_t elapsed_us = (uint32_t)(esp_timer_get_time() - started_us);
+    s3_retune_count++;
+    if (elapsed_us > s3_retune_us_max) s3_retune_us_max = elapsed_us;
+    return rc;
 }
 
 static void hotrc_s3_demod_task(void *arg) {
@@ -75,9 +84,9 @@ static void hotrc_s3_demod_task(void *arg) {
     rcfg.backend = &backend;
     rcfg.on_state = hotrc_s3_state_cb;
     /* The default protocol left configured=false, so service_hop() returned
-     * and the direct s3_tune(2441) remained the only LO setting. Enable the
-     * experimental candidate explicitly; H order and the 5 ms slot remain
-     * candidate settings, not a validated over-air schedule. */
+     * and the initial prepare_rx(2441) setup remained the only LO setting.
+     * Enable the experimental candidate explicitly; H order and the 5 ms slot
+     * remain candidate settings, not a validated over-air schedule. */
     rcfg.protocol = hotrc_ds600_v3_protocol;
     hotrc_rx_init(&rx, &rcfg);
 
@@ -140,19 +149,26 @@ static void hotrc_s3_demod_task(void *arg) {
 
         if (now_ms - last_print_ms >= 500) {
             last_print_ms = now_ms;
-            char line[144];
+            char line[256];
             int n = snprintf(line, sizeof(line),
-                             "[STAT] %dM fofs=%d IQ=%lu drop=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu\r\n",
+                             "[STAT] %dM fofs=%d IQ=%lu drop=%lu cap_fail=%lu cap_us=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu retune=%lu retune_us=%lu lpf=%d\r\n",
                              (int)s3_freq_mhz, s3_fofs,
                              (unsigned long)s3_iq_ok,
                              (unsigned long)s3_iq_drop,
+                             (unsigned long)s3_cap_fail,
+                             (unsigned long)s3_cap_us_max,
                              (int)s3_iq_peak,
                              (unsigned long)s3_iq_mean,
                              (unsigned long)pkt_count,
-                             (unsigned long)crc_fail_count);
+                             (unsigned long)crc_fail_count,
+                             (unsigned long)s3_retune_count,
+                             (unsigned long)s3_retune_us_max,
+                             rx_filter);
             if (n > 0) burst_serial_send(line, (size_t)n);
             s3_iq_peak = 0;
             s3_iq_mean = 0;
+            s3_cap_us_max = 0;
+            s3_retune_us_max = 0;
         }
     }
 }
@@ -163,10 +179,14 @@ static void hotrc_s3_run(void) {
     gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
 
     hotrc_s3_quiet = true;
-    /* Keep the target's software LO in sync with the direct initial tune. */
+    /* app_main() prepared the default channel first. Re-prepare the complete
+     * RX/gain setup at the HotRC channel instead of only changing the LO. */
     frequency_mhz = 2441;
-    s3_tune(2441);
-    rx_bandwidth_dcap(2000000);
+    rx_ready = false;
+    prepare_rx();
+    /* rx_bandwidth_dcap() takes MHz, not Hz. Keep the result: rx_filter=-1
+     * would leave the PHY filter untouched during every capture. */
+    rx_filter = rx_bandwidth_dcap(2);
 
     const char *banner = "[HOTRC-S3] Chipless RX ready. BIND=GPIO0, initial=2441MHz, FHSS=candidate 12ch\r\n";
     burst_serial_send(banner, strlen(banner));
@@ -192,8 +212,13 @@ static void hotrc_s3_run(void) {
          * fofs=+200 -> pure FF, fofs=-200 -> pure 00, fofs=0 -> balanced bitstream. */
         (void)fofs_tbl; (void)fofs_idx; (void)last_fofs_ms;
 
-        unsigned capture_freq_mhz = frequency_mhz;
-        if (capture_with_frequency(HOTRC_S3_BURST_N, 6, 0, &capture_freq_mhz)) {
+        int64_t capture_started_us = esp_timer_get_time();
+        unsigned capture_freq_mhz = 0;
+        bool capture_ok = capture_with_frequency(HOTRC_S3_BURST_N, 6, 0, &capture_freq_mhz);
+        uint32_t capture_elapsed_us = (uint32_t)(esp_timer_get_time() - capture_started_us);
+        if (capture_elapsed_us > s3_cap_us_max) s3_cap_us_max = capture_elapsed_us;
+        if (!capture_ok) s3_cap_fail++;
+        if (capture_ok) {
             int32_t sum_i = 0, sum_q = 0;
             for (unsigned j = 0; j < HOTRC_S3_BURST_N; j += 8) {
                 uint32_t w = IQ_BUFFER[j];

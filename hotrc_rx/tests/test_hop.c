@@ -75,6 +75,20 @@ int main(void)
     assert(retune_count == 2 && retuned_mhz[1] == 2471);
     hotrc_rx_deinit(&rx);
 
+    /* Walk the complete saved H-register candidate table, then wrap to zero. */
+    static const uint32_t expected_mhz[12] = {
+        2411, 2471, 2421, 2481, 2431, 2491,
+        2441, 2501, 2451, 2511, 2461, 2516
+    };
+    retune_count = 0;
+    assert(hotrc_rx_init(&rx, &cfg) == 0);
+    for (unsigned i = 0; i <= 12; i++) {
+        hotrc_rx_poll(&rx, i * 60u);
+        assert(retune_count == i + 1u);
+        assert(retuned_mhz[i] == expected_mhz[i % 12u]);
+    }
+    hotrc_rx_deinit(&rx);
+
     printf("hotrc_rx hop tests PASSED\n");
     return 0;
 }

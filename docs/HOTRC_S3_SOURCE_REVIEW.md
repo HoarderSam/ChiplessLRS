@@ -10,6 +10,18 @@
 Отдельный грязный Windows `main` checkout не изменялся. Классический ESP32 и S3 —
 разные пути; ответы классического target не подтверждают работу S3.
 
+> **Текущее уточнение после merged PR #20/#23:** `s3_tune(2441)` в S3 — только
+> начальная настройка. В `hotrc_s3_demod_task()` явно назначен
+> `hotrc_ds600_v3_protocol` (`configured = true`, 12 каналов,
+> `hop_interval_ms = 60`), а `hotrc_rx_poll()` вызывается вне условия готовности
+> IQ-буфера. Absolute deadlines и retune callback остаются в portable
+> `hotrc_rx`/backend; S3 явно регистрирует target callback. Host-тест проходит
+> полный 12-канальный цикл и wrap. Capture и retune сериализуются общим
+> `s3_rf_mutex`, поэтому retune не выполняется внутри burst register sequence.
+> Это не доказывает фактическое RF-перескакивание, порядок каналов или
+> синхронизацию с передатчиком. Uni-core
+> task creation также исправлен в PR #23; firmware build/flash не выполнялись.
+
 ## Что было проверено
 
 - С помощью `git status`, `git log`, `git show` и `git grep` проверены ветка,

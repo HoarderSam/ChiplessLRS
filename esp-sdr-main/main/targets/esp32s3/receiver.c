@@ -19,6 +19,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "heap_memory_layout.h"
 #include "nvs_flash.h"
 #include "soc/soc.h"
@@ -79,6 +80,14 @@ static bool frequency_valid(unsigned mhz) {
 }
 static unsigned frequency_mhz = 2412;
 static bool rx_ready;
+/* Serializes LO changes with the burst capture register sequence. */
+static SemaphoreHandle_t s3_rf_mutex;
+static bool s3_rf_lock(void) {
+    return s3_rf_mutex && xSemaphoreTake(s3_rf_mutex, portMAX_DELAY) == pdTRUE;
+}
+static void s3_rf_unlock(void) {
+    xSemaphoreGive(s3_rf_mutex);
+}
 #ifdef S3_RF_PROBE
 static unsigned rx_clock = 0;
 static unsigned rx_source, rx_mode, rx_flag, rx_wide, rx_prep = 3, rx_pack, rx_agc;
@@ -145,15 +154,19 @@ static void prepare_rx(void) {
     rx_ready = true;
 }
 
-/* Called by hotrc_wifi_sdr_backend for an actual receive-LO retune. */
+/* Called by hotrc_wifi_sdr_backend for an actual receive-LO retune.
+ * The same mutex used by capture() prevents LO changes during a register
+ * sequence; success is returned only after prepare_rx() has completed. */
 int hotrc_esp_sdr_retune(unsigned mhz) {
-    if (!frequency_valid(mhz)) {
+    if (!frequency_valid(mhz) || !s3_rf_lock()) {
         return -1;
     }
     frequency_mhz = mhz;
     rx_ready = false;
     prepare_rx();
-    return rx_ready ? 0 : -1;
+    int rc = rx_ready ? 0 : -1;
+    s3_rf_unlock();
+    return rc;
 }
 
 /* Changing gain needs no channel/PBUS reconfiguration. That setup releases
@@ -175,7 +188,7 @@ extern void rom_dac_rate_set(unsigned);
 static bool probe_capture;
 #endif
 static bool hotrc_s3_quiet;
-static bool capture(unsigned n, unsigned divider, unsigned format) {
+static bool capture_unlocked(unsigned n, unsigned divider, unsigned format) {
     if (divider != 0 && divider != 1 && divider != 6) {
         reply("ERR rate\n");
         return false;
@@ -234,6 +247,15 @@ static bool capture(unsigned n, unsigned divider, unsigned format) {
     }
     if (hotrc_s3_quiet) return true;
     return burst_send_capture(n, format, elapsed);
+}
+
+static bool capture(unsigned n, unsigned divider, unsigned format) {
+    if (!s3_rf_lock()) {
+        return false;
+    }
+    bool ok = capture_unlocked(n, divider, format);
+    s3_rf_unlock();
+    return ok;
 }
 
 /* Continuous modes (ring_capture.c). Reports end with one text line:
@@ -681,6 +703,11 @@ static void handle_command(char *line) {
 #include "hotrc_s3.h"
 
 void app_main(void) {
+    s3_rf_mutex = xSemaphoreCreateMutex();
+    if (!s3_rf_mutex) {
+        ESP_LOGE("HOTRC", "RF mutex allocation failed");
+        return;
+    }
 #if CONFIG_ESP_SDR_USB_OTG
     usb_joystick_guard();
 #endif

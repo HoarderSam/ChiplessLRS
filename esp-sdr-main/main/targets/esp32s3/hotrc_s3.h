@@ -2,7 +2,7 @@
 #define HOTRC_S3_H
 
 /* HotRC DS600 V3 (F-06AT-V01) chipless GFSK receiver for ESP32-S3 / T-Display-S3.
- * Core 0: continuous IQ capture (2441 MHz, 16 MSps, 2 MHz RX filter).
+ * Core 0: continuous IQ capture (initial 2441 MHz, 16 MSps, 2 MHz RX filter).
  * Core 1 (dual-core builds only): FM discriminator + Q8 edge-tracking PLL over
  *         the FULL 1024 us burst, then LT8910 125 kbps 4->32 DSSS decoder +
  *         CRC-16/CCITT-ref verification + 6 x 11-bit RC channel unpacking
@@ -56,23 +56,34 @@ static void hotrc_s3_state_cb(hotrc_link_state_t state, void *user) {
     if (n > 0) burst_serial_send(msg, (size_t)n);
 }
 
+static int hotrc_s3_retune_cb(void *user_ctx, uint32_t frequency_mhz) {
+    (void)user_ctx;
+    return hotrc_esp_sdr_retune((unsigned)frequency_mhz);
+}
+
 static void hotrc_s3_demod_task(void *arg) {
     (void)arg;
     hotrc_wifi_sdr_ctx_t sdr;
     hotrc_rf_backend_t backend;
     hotrc_wifi_sdr_backend_init(&sdr, &backend, 16000000UL, 1000000UL);
+    hotrc_wifi_sdr_backend_set_retune(&sdr, hotrc_s3_retune_cb, NULL);
 
     hotrc_rx_t rx;
     hotrc_rx_config_t rcfg;
     hotrc_rx_default_config(&rcfg);
     rcfg.backend = &backend;
     rcfg.on_state = hotrc_s3_state_cb;
+    /* The default protocol left configured=false, so service_hop() returned
+     * and the direct s3_tune(2441) remained the only LO setting. Enable the
+     * experimental candidate explicitly; SPI order/60 ms are not RF-validated. */
+    rcfg.protocol = hotrc_ds600_v3_protocol;
     hotrc_rx_init(&rx, &rcfg);
 
     uint32_t last_print_ms = 0;
     uint32_t pkt_count = 0;
     uint32_t crc_fail_count = 0;
     bool last_pressed = false;
+    uint8_t last_channel = sdr.current_channel;
 
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
@@ -109,9 +120,19 @@ static void hotrc_s3_demod_task(void *arg) {
                                   (unsigned)frame.pwm_us[4], (unsigned)frame.pwm_us[5]);
                 if (cn > 0) burst_serial_send(chline, (size_t)cn);
             }
-            hotrc_rx_poll(&rx, now_ms);
         } else {
             vTaskDelay(1);
+        }
+
+        /* Hop scheduling must not depend on a buffer/packet being ready.
+         * Refresh time after decoding so a long decode cannot delay the poll. */
+        now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+        hotrc_rx_poll(&rx, now_ms);
+        if (sdr.current_channel != last_channel) {
+            last_channel = sdr.current_channel;
+            s3_freq_mhz = (int)(HOTRC_V3_CHANNEL_BASE_MHZ + last_channel);
+            /* Do not decode a buffer captured before this LO change. */
+            s3_ready_idx = -1;
         }
 
         if (now_ms - last_print_ms >= 500) {
@@ -142,7 +163,7 @@ static void hotrc_s3_run(void) {
     s3_tune(2441);
     rx_bandwidth_dcap(2000000);
 
-    const char *banner = "[HOTRC-S3] Chipless RX ready. BIND=GPIO0, Freq=2431/2441MHz\r\n";
+    const char *banner = "[HOTRC-S3] Chipless RX ready. BIND=GPIO0, initial=2441MHz, FHSS=candidate 12ch\r\n";
     burst_serial_send(banner, strlen(banner));
 
     /* CONFIG_FREERTOS_UNICORE=y leaves only core 0. Never request core 1

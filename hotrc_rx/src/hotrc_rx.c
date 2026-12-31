@@ -4,9 +4,12 @@
 
 /*
  * Candidate channel set recovered from the saved SPI H-register dump.
- * This is deliberately opt-in: the offline review did not establish a unique
- * over-air hop order, direction, or RF dwell time. The 60 ms value is an SPI
- * observation and must not be interpreted as validated FHSS timing.
+ * This is deliberately opt-in: the H-register order is not a validated
+ * over-air hop order or direction. narrow_H directly observes all 12 nominal
+ * carriers at approximately nominal -236 kHz, with same-channel visits at
+ * 59.754 ms median; the related wide tx_only analysis estimates 4.926 ms
+ * slots. The 5 ms interval is a candidate subdivision, not a validated RF
+ * dwell or transmitter synchronization claim.
  */
 const hotrc_protocol_config_t hotrc_ds600_v3_protocol = {
     .configured = true,

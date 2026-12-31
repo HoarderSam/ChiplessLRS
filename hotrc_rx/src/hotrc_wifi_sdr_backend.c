@@ -45,6 +45,8 @@ static int sdr_backend_set_channel(void *user_ctx, uint8_t rf_channel)
         return -1;
     }
 
+    /* Use the nominal receiver LO. narrow_H measures TX carriers about
+     * 236 kHz below nominal; that does not prove an ESP32 LO offset. */
     const uint32_t frequency_mhz = HOTRC_V3_CHANNEL_BASE_MHZ + (uint32_t)rf_channel;
     int rc = -1;
     if (ctx->retune) {

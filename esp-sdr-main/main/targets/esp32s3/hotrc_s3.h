@@ -25,6 +25,12 @@
 #define HOTRC_S3_SYNC_OFFSET      260u   /* 8 x 32 sync + 4-bit raw 0x5 trailer */
 #define HOTRC_S3_PWM_OFFSET_US    400u
 #define HOTRC_S3_MIN_AVG           80u   /* skip decode on pure noise (matches C3/ESP32) */
+/* Diagnostic: park on 2441 MHz without hopping to isolate decoder/RF from
+ * FHSS phase. Set to 0 for normal candidate hopping. */
+#define HOTRC_S3_FIXED_FREQ         1
+/* LO offset in kHz. Narrow-H report shows carriers at nominal -236 kHz.
+ * Set to -236 to center the signal; 0 keeps LO at nominal. */
+#define HOTRC_S3_FOFS_KHZ           0
 
 #include "hotrc_dsss.h"
 
@@ -51,6 +57,9 @@ static volatile uint32_t s3_cap_fail  = 0;
 static volatile uint32_t s3_cap_us_max = 0;
 static volatile uint32_t s3_retune_count = 0;
 static volatile uint32_t s3_retune_us_max = 0;
+static volatile uint32_t s3_decode_attempt = 0;
+static volatile uint32_t s3_hdr_hit = 0;
+static volatile uint32_t s3_best_hdr_err = 255;
 static volatile int16_t  s3_iq_peak   = 0;
 static volatile uint32_t s3_iq_mean   = 0;
 static volatile int      s3_freq_mhz  = 2441;
@@ -85,11 +94,18 @@ static void hotrc_s3_demod_task(void *arg) {
     hotrc_rx_default_config(&rcfg);
     rcfg.backend = &backend;
     rcfg.on_state = hotrc_s3_state_cb;
+#if HOTRC_S3_FIXED_FREQ
+    /* Fixed-frequency diagnostic: do not configure hopping. The RX stays on
+     * the initial 2441 MHz LO so decoder/RF can be tested without FHSS phase. */
+    rcfg.protocol.configured = false;
+    rcfg.protocol.hop_count = 0;
+#else
     /* The default protocol left configured=false, so service_hop() returned
      * and the initial prepare_rx(2441) setup remained the only LO setting.
      * Enable the experimental candidate explicitly; H order and the 5 ms slot
      * remain candidate settings, not a validated over-air schedule. */
     rcfg.protocol = hotrc_ds600_v3_protocol;
+#endif
     hotrc_rx_init(&rx, &rcfg);
 
     uint32_t last_print_ms = 0;
@@ -117,9 +133,12 @@ static void hotrc_s3_demod_task(void *arg) {
             if (frame_mean < HOTRC_S3_MIN_AVG) {
                 /* fall through to hop poll without decoding */
             } else {
+            s3_decode_attempt++;
             unsigned nbits = hotrc_s3_extract_bits(s3_pp_buf[idx], HOTRC_S3_BURST_N,
                                                    s3_bits, HOTRC_S3_MAX_BITS);
             hotrc_s3_frame_t frame;
+            uint32_t crc_before = crc_fail_count;
+            uint32_t pkt_before = pkt_count;
             if (hotrc_s3_find_frame(s3_bits, nbits, &frame, &crc_fail_count)) {
                 int64_t now_us = esp_timer_get_time();
                 long dt_ms = (s3_last_pkt_us > 0) ? (long)((now_us - s3_last_pkt_us) / 1000LL) : 0L;
@@ -140,6 +159,22 @@ static void hotrc_s3_demod_task(void *arg) {
                                   (unsigned)frame.pwm_us[2], (unsigned)frame.pwm_us[3],
                                   (unsigned)frame.pwm_us[4], (unsigned)frame.pwm_us[5]);
                 if (cn > 0) burst_serial_send(chline, (size_t)cn);
+            } else {
+                /* Track header hits (CRC fail or success) and best header
+                 * error to distinguish "no header" from "header but bad CRC". */
+                if (crc_fail_count > crc_before) s3_hdr_hit++;
+                /* Scan for minimum 0xA nibble error across all positions. */
+                if (nbits >= HOTRC_S3_PKT_BITS) {
+                    uint32_t best = 32;
+                    for (unsigned p = 0; p + HOTRC_S3_PKT_BITS <= nbits; p++) {
+                        uint32_t w = hotrc_s3_get_u32(s3_bits, p);
+                        uint32_t e = (uint32_t)__builtin_popcount(w ^ hotrc_dsss_nib_cw[0xAu]);
+                        if (e < best) best = e;
+                        if (best == 0) break;
+                    }
+                    if (best < s3_best_hdr_err) s3_best_hdr_err = best;
+                }
+                (void)pkt_before;
             }
             }
         } else {
@@ -149,7 +184,12 @@ static void hotrc_s3_demod_task(void *arg) {
         /* Hop scheduling must not depend on a buffer/packet being ready.
          * Refresh time after decoding so a long decode cannot delay the poll. */
         now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+#if HOTRC_S3_FIXED_FREQ
+        /* Fixed diagnostic: no hopping, stay on initial LO. */
+        (void)rx;
+#else
         hotrc_rx_poll(&rx, now_ms);
+#endif
         /* Do not discard ready IQ here. Each buffer carries the frequency
          * of its own capture and remains decodable after an LO retune. */
         if (sdr.current_channel != last_channel) {
@@ -159,9 +199,9 @@ static void hotrc_s3_demod_task(void *arg) {
 
         if (now_ms - last_print_ms >= 500) {
             last_print_ms = now_ms;
-            char line[256];
+            char line[320];
             int n = snprintf(line, sizeof(line),
-                             "[STAT] %dM fofs=%d IQ=%lu drop=%lu cap_fail=%lu cap_us=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu retune=%lu retune_us=%lu lpf=%d\r\n",
+                             "[STAT] %dM fofs=%d IQ=%lu drop=%lu cap_fail=%lu cap_us=%lu pk=%d avg=%lu ok=%lu crc_fail=%lu dec=%lu hdr=%lu best=%lu retune=%lu retune_us=%lu lpf=%d\r\n",
                              (int)s3_freq_mhz, s3_fofs,
                              (unsigned long)s3_iq_ok,
                              (unsigned long)s3_iq_drop,
@@ -171,6 +211,9 @@ static void hotrc_s3_demod_task(void *arg) {
                              (unsigned long)s3_iq_mean,
                              (unsigned long)pkt_count,
                              (unsigned long)crc_fail_count,
+                             (unsigned long)s3_decode_attempt,
+                             (unsigned long)s3_hdr_hit,
+                             (unsigned long)s3_best_hdr_err,
                              (unsigned long)s3_retune_count,
                              (unsigned long)s3_retune_us_max,
                              rx_filter);
@@ -191,6 +234,7 @@ static void hotrc_s3_run(void) {
     hotrc_s3_quiet = true;
     /* app_main() prepared the default channel first. Re-prepare the complete
      * RX/gain setup at the HotRC channel instead of only changing the LO. */
+    s3_fofs = HOTRC_S3_FOFS_KHZ;
     frequency_mhz = 2441;
     rx_ready = false;
     prepare_rx();
@@ -198,7 +242,11 @@ static void hotrc_s3_run(void) {
      * would leave the PHY filter untouched during every capture. */
     rx_filter = rx_bandwidth_dcap(2);
 
+#if HOTRC_S3_FIXED_FREQ
+    const char *banner = "[HOTRC-S3] Chipless RX ready. BIND=GPIO0, initial=2441MHz, FIXED (no hop) for decoder test\r\n";
+#else
     const char *banner = "[HOTRC-S3] Chipless RX ready. BIND=GPIO0, initial=2441MHz, FHSS=candidate 12ch\r\n";
+#endif
     burst_serial_send(banner, strlen(banner));
 
     /* CONFIG_FREERTOS_UNICORE=y leaves only core 0. Never request core 1

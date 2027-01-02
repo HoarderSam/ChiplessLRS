@@ -88,6 +88,10 @@ gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
 gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
     hotrc_rx/tests/test_dsss_payload.c -lm \
     -o /tmp/test_dsss_payload && /tmp/test_dsss_payload
+
+gcc -Wall -Wextra -Werror -std=c11 -Ihotrc_rx/include \
+    hotrc_rx/tests/test_slot_track.c \
+    -o /tmp/test_slot_track && /tmp/test_slot_track
 ```
 
 ### Arduino IDE

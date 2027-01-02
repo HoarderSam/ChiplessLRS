@@ -75,16 +75,15 @@ static void s3_tune(unsigned mhz) {
 
 /* Fast LO change for FHSS hops. The RX is already powered and configured;
  * only the LO needs to move. No recalibration, no PBUS re-init, no gain
- * re-apply. This matches the ELRS follow_tune() fast path (<1 ms) versus
- * the full prepare_rx() path (~30 ms with recalibration). DC offset is
- * removed in software per capture; gain tables remain from the last full
- * calibration, which is acceptable for a 105 MHz span. */
+ * re-apply, and no set_chanfreq (which triggers Wi-Fi channel setup and
+ * costs ~2 ms). This matches the ELRS follow_tune() fast path (<1 ms)
+ * which does only set_rf_freq_offset(). DC offset is removed in software
+ * per capture; gain tables remain from the last full calibration, which is
+ * acceptable for a 105 MHz span. */
 static void s3_tune_fast(unsigned mhz) {
     rx_lo_plan_t plan = rx_lo_plan(mhz);
-    bool channel = !s3_fofs && ((mhz >= 2412 && mhz <= 2472 && (mhz - 2412) % 5 == 0) || mhz == 2484);
-    rx_lo_select(false);
-    set_chanfreq(channel ? mhz : 2412, 0);
-    if (!channel) set_rf_freq_offset(0, plan.mhz, plan.offset_khz + s3_fofs);
+    /* ELRS-style: direct RF offset only, no Wi-Fi channel switch. */
+    set_rf_freq_offset(0, plan.mhz, plan.offset_khz + s3_fofs);
     rx_lo_select(plan.alternate);
 }
 
@@ -287,6 +286,47 @@ static bool capture_with_frequency(unsigned n, unsigned divider, unsigned format
 
 static bool capture(unsigned n, unsigned divider, unsigned format) {
     return capture_with_frequency(n, divider, format, NULL);
+}
+
+/* Phase-locked HotRC burst capture: the RF window must start at a predicted
+ * time, so this skips the per-capture RX reconfiguration, filter I2C writes
+ * and sentinel fill/scan of capture_unlocked(). The caller keeps the RX in
+ * its ready state and applies the filter around a tracking session. Returns
+ * the timer value sampled right after the trigger write, so a payload bit
+ * index from the decoder maps onto the caller's time base. */
+static bool hotrc_burst_capture(unsigned n, int64_t *trigger_us) {
+    if (!s3_rf_lock()) {
+        return false;
+    }
+    uint32_t owner = REG_READ(SRAM_OWNER_REG);
+    REG_WRITE(0x60033d5c, 0);
+    REG_WRITE(0x60033d90, rx_pack | ((rx_pack + 1) << 6) | ((rx_pack + 2) << 12) | ((rx_pack + 3) << 18) |
+                              (rx_agc << 24));
+    REG_WRITE(SRAM_OWNER_REG, (owner & ~15u) | 4u);
+    /* 16 MS/s hardware path, same rate code as divider 6. */
+    uint32_t ctrl =
+        0x80000000u | (1u << 16) | (rx_wide << 17) | (rx_flag << 16) | (rx_source << 20) | (rx_mode << 28) | n;
+    REG_WRITE(0x60033d5c, ctrl);
+    REG_WRITE(0x60033d5c, ctrl | (1u << 19));
+    int64_t trigger = esp_timer_get_time();
+    REG_WRITE(0x60033d5c, ctrl);
+    int64_t start = esp_timer_get_time();
+    while (!(REG_READ(0x60033d5c) & (1u << 18)) && esp_timer_get_time() - start < 20000) {}
+    bool done = (REG_READ(0x60033d5c) & (1u << 18)) != 0;
+    REG_WRITE(0x60033d5c, 0);
+    REG_WRITE(SRAM_OWNER_REG, owner);
+    s3_rf_unlock();
+    if (trigger_us) *trigger_us = trigger;
+    return done;
+}
+
+/* Keep the RX filter applied across a tracking session instead of rewriting
+ * the PHY I2C registers for every burst. */
+static void hotrc_rx_filter_hold(bool on) {
+    if (on)
+        rx_filter_apply();
+    else
+        rx_filter_restore();
 }
 
 /* Continuous modes (ring_capture.c). Reports end with one text line:
